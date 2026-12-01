@@ -2,27 +2,39 @@ class_name UIKit
 extends RefCounted
 ## Bảng màu, theme (dựng bằng mã) và các hàm tạo control nhỏ dùng chung.
 
-# Bảng màu kiểu hoạt hình: nền kem, viền mực đậm dày (cùng ngôn ngữ với cảnh iso).
-static var BG := Color.html("#d9cfae")
-static var PANEL := Color.html("#fbf6e3")
-static var PANEL2 := Color.html("#f0e8cc")
-static var LINE := Color.html("#243230")
-static var INK := Color.html("#1f2d2a")
-static var MUTE := Color.html("#6b6a58")
-static var ACCENT := Color.html("#1fa896")
+# Bảng màu lấy từ sprite công trình: trắng ngả xanh, xanh navy và xanh dương đậm, điểm nhấn cam.
+static var BG := Color.html("#d6e2f3")
+static var PANEL := Color.html("#f6f9ff")
+static var PANEL2 := Color.html("#e6eefb")
+static var LINE := Color.html("#1a3d85")
+static var INK := Color.html("#0e2147")
+static var MUTE := Color.html("#5a6f96")
+static var ACCENT := Color.html("#1f6fe0")
 static var ACCENT_INK := Color.html("#ffffff")
-static var IGNITE := Color.html("#ff8a3d")
+static var IGNITE := Color.html("#ff8a1f")
 static var IGNITE_INK := Color.html("#2a1204")
-static var WARN := Color.html("#c97d12")
-static var BAD := Color.html("#d4493b")
-static var GOOD := Color.html("#2f8f4e")
+static var WARN := Color.html("#d9820b")
+static var BAD := Color.html("#d64538")
+static var GOOD := Color.html("#1f9d63")
+## Bóng đổ nhẹ dưới các bảng nổi trên cảnh.
+static var SHADOW := Color(0.03, 0.1, 0.3, 0.3)
+## Thanh xây dựng bên phải (kiểu Red Alert 2): nền navy đậm, chữ sáng.
+static var NAVY := Color.html("#102a5c")
+static var NAVY2 := Color.html("#1b3f88")
+static var NAVY_LINE := Color.html("#0a1a3d")
+static var SIDE_TEXT := Color.html("#e8f0ff")
+static var SIDE_MUTE := Color.html("#8fb0e8")
 
 static var _theme: Theme
 
 
-static func flat(bg: Color, border: Color = Color(0, 0, 0, 0), bw: int = 0, radius: int = 8, mh: int = 0, mv: int = 0) -> StyleBoxFlat:
+static func flat(bg: Color, border: Color = Color(0, 0, 0, 0), bw: int = 0, radius: int = 8, mh: int = 0, mv: int = 0, shadow: int = 0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
+	if shadow > 0:
+		sb.shadow_color = SHADOW
+		sb.shadow_size = shadow
+		sb.shadow_offset = Vector2(0, 3)
 	sb.border_color = border
 	sb.set_border_width_all(bw)
 	sb.set_corner_radius_all(radius)
@@ -104,7 +116,7 @@ static func build_theme() -> Theme:
 	_button_var(t, "Close", "Button", PANEL2, LINE, INK, BAD, 15, disp, 12, 6)
 
 	t.set_stylebox("panel", "PopupMenu", flat(PANEL, LINE, 2, 6, 4, 4))
-	t.set_stylebox("hover", "PopupMenu", flat(Color(0.12, 0.66, 0.59, 0.2), Color(0, 0, 0, 0), 0, 4, 4, 3))
+	t.set_stylebox("hover", "PopupMenu", flat(Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.2), Color(0, 0, 0, 0), 0, 4, 4, 3))
 	t.set_color("font_color", "PopupMenu", INK)
 	t.set_color("font_hover_color", "PopupMenu", INK)
 	t.set_font_size("font_size", "PopupMenu", 13)
@@ -118,17 +130,27 @@ static func build_theme() -> Theme:
 	t.set_stylebox("panel", "PanelContainer", flat(PANEL2, Color(LINE.r, LINE.g, LINE.b, 0.5), 2, 10, 12, 12))
 	t.set_type_variation("Card", "PanelContainer")
 	t.set_stylebox("panel", "Card", flat(PANEL, LINE, 2, 10, 10, 10))
-	# Ô thông số nổi trên cảnh (kiểu hộp kem viền mực).
+	# Ô thông số nổi trên cảnh (hộp trắng xanh, viền navy, có bóng).
 	t.set_type_variation("Chip", "PanelContainer")
-	t.set_stylebox("panel", "Chip", flat(PANEL, LINE, 2, 12, 11, 5))
+	t.set_stylebox("panel", "Chip", flat(PANEL, LINE, 2, 10, 11, 5, 5))
 	# Menu nổi cạnh công trình khi chạm vào cảnh.
 	t.set_type_variation("Plaque", "PanelContainer")
-	t.set_stylebox("panel", "Plaque", flat(PANEL, LINE, 3, 14, 12, 10))
+	t.set_stylebox("panel", "Plaque", flat(PANEL, LINE, 2, 12, 12, 10, 8))
 	# Bảng trượt chứa các bảng điều khiển.
 	t.set_type_variation("Sheet", "PanelContainer")
-	t.set_stylebox("panel", "Sheet", flat(PANEL, LINE, 3, 16, 14, 12))
+	t.set_stylebox("panel", "Sheet", flat(PANEL, LINE, 2, 14, 14, 12, 10))
 	t.set_type_variation("ResultCard", "PanelContainer")
-	t.set_stylebox("panel", "ResultCard", flat(PANEL, LINE, 3, 16, 20, 18))
+	t.set_stylebox("panel", "ResultCard", flat(PANEL, LINE, 2, 14, 20, 18, 12))
+
+	# Thanh xây dựng bên phải.
+	t.set_type_variation("Sidebar", "PanelContainer")
+	t.set_stylebox("panel", "Sidebar", flat(NAVY, NAVY_LINE, 3, 12, 10, 10, 10))
+	_label_var(t, "SideKey", SIDE_MUTE, 11, mono)
+	_label_var(t, "SideValue", SIDE_TEXT, 18, mono)
+	_label_var(t, "SideBig", SIDE_TEXT, 24, mono)
+	_label_var(t, "SideMuted", SIDE_MUTE, 12, sans)
+	_button_var(t, "SideTab", "Button", NAVY2, Color(0, 0, 0, 0), SIDE_MUTE, ACCENT, 12, disp, 6, 8)
+	_button_var(t, "SideTabOn", "Button", ACCENT, Color(0, 0, 0, 0), ACCENT_INK, ACCENT, 12, disp, 6, 8)
 
 	for v in ["BarGood", "BarWarn", "BarBad"]:
 		t.set_type_variation(v, "ProgressBar")

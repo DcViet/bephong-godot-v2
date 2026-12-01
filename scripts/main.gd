@@ -8,6 +8,8 @@ var view: LaunchView
 var planner: PlannerPanel
 var left: ContractsPanel
 var right: SidePanel
+var sidebar: BuildSidebar          # thanh xây dựng bên phải (màn ngang)
+var build_page: BuildSidebar       # cùng thanh đó, dạng trang trong bảng trượt (màn dọc)
 
 var _hud: Control
 var _top: VBoxContainer
@@ -22,7 +24,8 @@ var _sheet: PanelContainer
 var _sheet_title: Label
 var _sheet_scroll: ScrollContainer
 var _sheet_page: VBoxContainer
-var _open := ""                    # "", "contracts", "plan", "fleet", "grow", "log"
+var _open := ""                    # "", "contracts", "plan", "fleet", "grow", "log", "build"
+var _sidebar_w := 0.0              # bề rộng thanh xây dựng đang chiếm bên phải (0 khi màn dọc / hẹp)
 var _toast_panel: PanelContainer
 var _toast_label: Label
 var _toast_timer: Timer
@@ -32,7 +35,9 @@ var _last_top := -1.0
 var _last_dock := -1.0
 var _last_size := Vector2.ZERO
 
-const DOCK: Array = [["contracts", "Hợp đồng"], ["plan", "Kế hoạch"], ["fleet", "Đội tàu"], ["grow", "Mở rộng"], ["log", "Nhật ký"]]
+const DOCK: Array = [["contracts", "Hợp đồng"], ["plan", "Kế hoạch"], ["fleet", "Đội tàu"], ["build", "Xây dựng"], ["grow", "Mở rộng"], ["log", "Nhật ký"]]
+const SIDEBAR_W := 246.0           # bề rộng thanh xây dựng
+const SIDEBAR_MIN_SCREEN := 640.0  # màn rộng từ đây trở lên mới hiện thanh bên cố định
 
 
 func _ready() -> void:
@@ -96,6 +101,20 @@ func _build() -> void:
 	_hud.add_child(_top)
 	header = HeaderBar.new()
 	_top.add_child(header)
+
+	# --- Thanh xây dựng bên phải (kiểu Red Alert 2) ---
+	sidebar = BuildSidebar.new()
+	sidebar.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	sidebar.offset_left = -(SIDEBAR_W + 10.0)
+	sidebar.offset_right = -10.0
+	sidebar.offset_top = 10.0
+	sidebar.offset_bottom = -10.0
+	sidebar.visible = false
+	_hud.add_child(sidebar)
+	build_page = BuildSidebar.new()
+	build_page.embedded = true
+	build_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	build_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 	# --- Menu dưới trái ---
 	_dock = UIKit.flow(8, 8)
@@ -222,6 +241,9 @@ func _sync_sheet() -> void:
 		"plan":
 			title = "Kế hoạch phóng"
 			page = planner
+		"build":
+			title = "Xây dựng"
+			page = build_page
 		_:
 			title = {"fleet": "Đội tàu", "grow": "Mở rộng", "log": "Nhật ký"}[_open]
 			page = right
@@ -278,10 +300,12 @@ func _place_menu() -> void:
 	var lift: float = 125.0 if _wmenu.kind == "pad" else 52.0
 	_wmenu.size = Vector2.ZERO    # co về kích thước tối thiểu (nội dung vừa đổi)
 	var ms: Vector2 = _wmenu.size
-	var x: float = clampf(a.x - ms.x * 0.5, 8.0, maxf(8.0, size.x - ms.x - 8.0))
+	# Bên phải là thanh xây dựng (nếu có) hoặc cột tiền / nợ / uy tín của thanh trên.
+	var right_hud: float = _sidebar_w if sidebar.visible else 200.0
+	var x: float = clampf(a.x - ms.x * 0.5, 8.0, maxf(8.0, size.x - (_sidebar_w if sidebar.visible else 0.0) - ms.x - 8.0))
 	var y: float = a.y - lift - ms.y
 	# Giữa hai cột HUD thì được lên sát mép trên; đè lên một cột thì phải nằm dưới cột đó.
-	var clear_of_hud: bool = x > 280.0 and x + ms.x < size.x - 200.0
+	var clear_of_hud: bool = x > 280.0 and x + ms.x < size.x - right_hud
 	var top_lim: float = 10.0 if clear_of_hud else _top.size.y + 16.0
 	if y < top_lim:
 		y = a.y + 34.0
@@ -301,18 +325,28 @@ func _layout() -> void:
 		_compact = narrow
 		header.compact = narrow
 		_mark_dirty()
+	# Màn ngang đủ rộng: thanh xây dựng cố định bên phải, tiền / nợ / uy tín chuyển vào đó.
+	var show_side: bool = (not portrait) and size.x >= SIDEBAR_MIN_SCREEN
+	_sidebar_w = SIDEBAR_W + 10.0 if show_side else 0.0
+	if header.show_resources == show_side:
+		header.show_resources = not show_side
+		_mark_dirty()
+	sidebar.visible = show_side and not _sheet.visible
+	_dock_btns["build"].visible = portrait
 	# Hai góc HUD nằm cạnh cảnh nên màn ngang chỉ cần chừa một phần chiều cao.
 	_actions.vertical = not portrait
 	_actions.move_child(_next_btn, 0 if portrait else 1)
 	if portrait:
 		_dock.offset_right = size.x - 10.0
 		_actions.offset_bottom = -(_dock.size.y + 18.0)
+		_actions.offset_right = -10.0
 	else:
-		_dock.offset_right = maxf(140.0, size.x - _actions.get_combined_minimum_size().x - 20.0)
+		_dock.offset_right = maxf(140.0, size.x - _sidebar_w - _actions.get_combined_minimum_size().x - 20.0)
 		_actions.offset_bottom = -10.0
+		_actions.offset_right = -(10.0 + _sidebar_w)
 	view.top_inset = th if portrait else minf(th, 74.0)
 	view.bottom_inset = dh if portrait else dh * 0.6
-	view.side_inset = 0.0
+	view.side_inset = _sidebar_w if show_side else 0.0
 	if portrait:
 		var sh: float = clampf(size.y * 0.52, 240.0, size.y - th - dh - 60.0)
 		_sheet.position = Vector2(10, size.y - dh - sh)
@@ -352,6 +386,9 @@ func _refresh() -> void:
 	planner.refresh()
 	left.refresh()
 	right.refresh()
+	sidebar.refresh()
+	if _open == "build":
+		build_page.refresh()
 	_refresh_dock()
 	if Game.launching:
 		_wmenu.close()

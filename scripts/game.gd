@@ -14,11 +14,31 @@ var launching: bool = false
 ## Kết quả chuyến bay (hoặc màn kết thúc) đang chờ người chơi bấm "Tiếp tục".
 var pending_result: Dictionary = {}
 
+## Chế độ debug: mặc định bật ở bản chạy từ editor và bản export-debug (tắt ở bản release).
+## Khi bật: tiền không bao giờ cạn (luôn được nạp lại lên CHEAT_MONEY), bỏ chặn đất và uy tín khi xây / nâng cấp / mua tàu,
+## và cải tạo đất hoàn tất ngay. Công tắc nằm ở cột phải (chỉ hiện ở bản debug).
+const CHEAT_MONEY := 99000    # $99M (đơn vị $k)
+var cheat: bool = OS.is_debug_build()
+
 
 func _ready() -> void:
 	rng.randomize()
 	if not load_game():
 		new_game()
+	_top_up()
+
+
+## Chế độ debug: nạp tiền lên mức tối đa mỗi lần có thay đổi.
+func _top_up() -> void:
+	if cheat and not s.is_empty() and int(s.money) < CHEAT_MONEY:
+		s.money = CHEAT_MONEY
+
+
+func set_cheat(on: bool) -> void:
+	cheat = on
+	if on:
+		toast.emit("Debug: tiền vô hạn, mở khoá xây dựng")
+	commit()
 
 
 # ======================= Lưu / tải =======================
@@ -49,6 +69,7 @@ func load_game() -> bool:
 
 
 func commit() -> void:
+	_top_up()
 	save_game()
 	changed.emit()
 
@@ -231,10 +252,10 @@ func new_game() -> void:
 	for i in 4:
 		s.contracts.append(gen_contract(0))
 	s.contracts[0].accepted = true
-	log_add("Cảng vũ trụ mở cửa trên đảo đá ven biển: một tàu Sparrow cũ, một bệ phóng trên bãi khởi điểm và khoản vay $1.5M.")
-	pending_result = {"good": true, "over": false, "intro": true, "title": "Dự án Cảng Vách Đá",
-		"sub": "Một hòn đảo ven biển nhiều vách đá, chỉ có một khoảng đất cỏ nhỏ ở giữa. Bạn dựng cảng vũ trụ tư nhân ở đây, theo cách các cảng phóng ven biển (như Boca Chica của SpaceX) vẫn làm: bắt đầu từ mảnh đất trống nhỏ, phóng kiếm tiền, rồi nổ mìn dọn đá, phát quang mở rộng dần từng lô.",
-		"lines": [["Địa hình", "Đảo đá ven biển"], ["Nền sẵn có", "Bãi khởi điểm 4×4 ô"], ["Việc cần làm", "Dọn đá mở 2 lô đất"], ["Giấy phép", "Lô III cần uy tín 8"]]}
+	log_add("Cảng vũ trụ mở cửa giữa lòng thành phố: một tàu Sparrow cũ, một bệ phóng trên bãi khởi điểm và khoản vay $1.5M.")
+	pending_result = {"good": true, "over": false, "intro": true, "title": "Dự án Cảng Vũ Trụ Đô Thị",
+		"sub": "Một khu phố cũ bỏ hoang giữa thành phố, chỉ có một mảnh đất nhỏ ở giữa đã được san phẳng. Bạn dựng cảng vũ trụ tư nhân ở đây: bắt đầu từ mảnh đất đã rào, phóng kiếm tiền, rồi phá dỡ nhà cũ, dọn đổ nát, đổ bê tông mở rộng dần từng lô.",
+		"lines": [["Địa hình", "Khu phố cũ giữa thành phố"], ["Nền sẵn có", "Bãi khởi điểm 6×6 ô"], ["Việc cần làm", "Phá dỡ mở 2 lô đất"], ["Giấy phép", "Lô III cần uy tín 8"]]}
 	commit()
 
 
@@ -623,7 +644,7 @@ func next_day() -> void:
 	commit()
 
 
-# ======================= Đất: dọn đá mở rộng khoảng cỏ =======================
+# ======================= Đất: phá dỡ, dọn đổ nát, mở rộng khu đất =======================
 
 ## Giai đoạn đất tối thiểu để xây / nâng lên cấp `new_level`: cấp 3 cần Lô III, còn lại cần Lô II.
 func land_need(new_level: int) -> int:
@@ -632,6 +653,8 @@ func land_need(new_level: int) -> int:
 
 ## Lý do chưa được xây / nâng lên cấp `new_level` vì thiếu đất ("" nếu được).
 func land_block(new_level: int) -> String:
+	if cheat:
+		return ""
 	var need: int = land_need(new_level)
 	if int(s.land.stage) >= need:
 		return ""
@@ -646,6 +669,8 @@ func reclaim_blocked() -> String:
 	var st: int = int(land.stage)
 	if st >= 2:
 		return "Đã cải tạo hết"
+	if cheat:
+		return ""
 	var L: Dictionary = GameData.LAND[st + 1]
 	if s.rep < L.rep:
 		return "Cần uy tín %d (giấy phép môi trường)" % L.rep
@@ -663,7 +688,16 @@ func start_reclaim() -> void:
 	s.land.target = st + 1
 	s.land.left = L.days
 	s.land.total = L.days
-	log_add("Khởi công cải tạo %s: nổ mìn dọn đá, san phẳng, phát quang (%d ngày, %s)." % [L.short, L.days, fmt(-L.cost)], "good")
+	if cheat:
+		# Debug: cải tạo xong ngay, không phải chờ ngày thi công.
+		s.land.stage = st + 1
+		s.land.left = 0
+		s.land.total = 0
+		log_add("Debug: cải tạo %s xong ngay (%s)." % [L.short, L.done], "good")
+		toast.emit("Hoàn tất cải tạo " + String(L.short))
+		commit()
+		return
+	log_add("Khởi công cải tạo %s: phá dỡ nhà cũ, dọn đổ nát, đổ bê tông (%d ngày, %s)." % [L.short, L.days, fmt(-L.cost)], "good")
 	toast.emit("Khởi công cải tạo " + L.short)
 	commit()
 
@@ -674,7 +708,7 @@ func _advance_land() -> void:
 	if int(land.left) <= 0:
 		return
 	if s.weather == "storm":
-		log_add("Bão làm chậm việc dọn đá: công trường nghỉ một ngày.", "warn")
+		log_add("Bão làm chậm việc phá dỡ: công trường nghỉ một ngày.", "warn")
 		toast.emit("Bão: hoãn thi công cải tạo")
 		return
 	land.left = int(land.left) - 1
@@ -785,10 +819,15 @@ func upgrade_facility(key: String) -> void:
 	commit()
 
 
+## Tàu `R` đang bị khoá vì thiếu uy tín (chế độ debug thì không khoá).
+func rocket_locked(R: Dictionary) -> bool:
+	return not cheat and s.rep < R.rep
+
+
 func buy_rocket(type: String) -> void:
 	if launching: return
 	var R: Dictionary = GameData.ROCKETS[type]
-	if s.rep < R.rep or s.money < R.price:
+	if rocket_locked(R) or s.money < R.price:
 		return
 	s.money -= R.price
 	var r: Dictionary = new_rocket(type)

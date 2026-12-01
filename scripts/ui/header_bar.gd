@@ -6,6 +6,8 @@ extends HBoxContainer
 
 ## Màn hẹp (điện thoại dọc): ô gọn hơn, bỏ chữ "DỰ BÁO" và ô Mặt Trăng.
 var compact: bool = false
+## Hiện cột tiền / nợ / uy tín ở góc phải. Tắt khi thanh xây dựng bên phải đã hiện các số này.
+var show_resources: bool = true
 
 
 func _init() -> void:
@@ -43,6 +45,8 @@ func refresh() -> void:
 		left.add_child(_aligned(_chip([UIKit.pill("Mảnh vỡ quỹ đạo", UIKit.IGNITE)])))
 
 	# --- Cột phải: ba thanh tài nguyên xếp dọc ---
+	if not show_resources:
+		return
 	var net: int = Game.upkeep() + Game.interest()
 	var w := 128.0 if compact else 168.0
 	var right := UIKit.vbox(5)

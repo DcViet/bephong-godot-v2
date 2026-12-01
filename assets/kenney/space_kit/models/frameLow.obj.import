@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dbkvlmku6p1rx"
+path="res://.godot/imported/frameLow.obj-7e89acc421d760edd59491e3425a631d.mesh"
+
+[deps]
+
+files=["res://.godot/imported/frameLow.obj-7e89acc421d760edd59491e3425a631d.mesh"]
+
+source_file="res://assets/kenney/space_kit/models/frameLow.obj"
+dest_files=["res://.godot/imported/frameLow.obj-7e89acc421d760edd59491e3425a631d.mesh", "res://.godot/imported/frameLow.obj-7e89acc421d760edd59491e3425a631d.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

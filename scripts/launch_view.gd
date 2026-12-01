@@ -9,31 +9,23 @@ signal finished(desc: Dictionary)
 signal tapped(kind: String, key: Variant)    # kind = "" khi chạm ra khoảng trống
 
 const TW := 96.0              # bề rộng một ô iso
-const TH := 48.0              # bề cao một ô iso (tỉ lệ 2:1)
-const MAP := 12.0             # đảo là hình vuông 12×12 ô (lưới), nhìn ra hình thoi
-const WORLD_W := 1180.0       # khung thế giới cần hiện vừa màn hình
-const WORLD_H := 700.0
-const WORLD_CY := 260.0       # tâm khung theo trục dọc (tọa độ thế giới)
+const TH := 48.0              # bề cao một ô iso (tỉ lệ 2:1) — cùng lưới với hệ thống xây dựng (IsoGrid)
 const COUNT := 2.4            # giây đếm ngược
 const FLIGHT := 9.0           # giây bay
-const PAD_SLOTS: Array = [Vector2(6.0, 6.0), Vector2(4.2, 7.8), Vector2(7.8, 4.2)]
-const PAD_SIZE := 1.6
-const PAD_H := 7.0
-const ROCKET_K := 1.9         # hệ số phóng to kích thước tàu (data.gd tính theo 720×400)
 
-# Vị trí công trình trên lưới (góc gx, gy và kích thước ô).
-const SHOP_AT := Rect2(2.3, 5.2, 1.3, 1.3)
-const WX_AT := Vector2(9.3, 5.7)
-const ASM_AT := Rect2(6.6, 2.1, 2.0, 1.2)
-const FUEL_AT: Array = [Vector2(8.9, 7.3), Vector2(9.6, 8.0), Vector2(8.2, 8.1)]
-const CTRL_AT := Rect2(4.1, 4.1, 1.0, 1.0)
+# Địa hình, chỗ đặt công trình, vùng giải tỏa và cảnh vật KHÔNG nằm trong mã: tất cả đọc từ gói bản đồ
+# res://maps/<GameData.MAP_ID>/ (xem GameMap). Mã này chỉ biết cách VẼ từng loại ô và từng loại actor.
+const RIM := 1.5              # lề chừa quanh vùng đất khi căn khung (vỉa hè và một chút lòng đường)
 
-# Ba giai đoạn đất (đồng tâm quanh ô giữa): bãi khởi điểm → quảng trường → toàn đảo.
-const CORE := Rect2(4, 4, 4, 4)
-const PLAZA := Rect2(2, 2, 8, 8)
-const FULL := Rect2(1, 1, 10, 10)    # vùng cỏ cuối cùng; một vành đá / bãi cát bao quanh
-const RIM := 1.5                     # bề rộng vành đá / bãi cát quanh vùng cỏ (ô lưới)
-const CLIFF_H := 46.0                # chiều cao vách đá ở hai cạnh gần camera (px thế giới)
+# Hình ảnh công trình: ảnh, tỉ lệ, mốc đặt lấy từ BuildingArt (danh mục công trình); công trình nào ở chỗ nào do bản đồ quyết định.
+const SPRITE_DIR := "res://assets/spaceport/"
+# Tên lửa được dựng riêng khỏi sprite bệ (tools/render_buildings.gd, cùng khung ảnh với bệ);
+# ROCKET_PIVOT là đáy giữa của nó trong ảnh (lấy từ render_meta.json, khoá "pivot" của launch_pad).
+const ROCKET_PIVOT := Vector2(282.0, 632.0)
+const ROCKET_SCALE := {"sparrow": 0.74, "kestrel": 1.0, "condor": 1.32}
+# Kiểu actor của bản đồ → hàm vẽ nó (kiểu "slot" là chỗ đặt công trình, xử lý riêng).
+const ACTOR_DRAW := {"tree": "_draw_prop", "lamp": "_draw_prop", "barrier": "_draw_prop", "car": "_draw_car", "wreck": "_draw_wreck",
+	"shed": "_draw_shed", "cbuilding": "_draw_cbuilding"}
 
 var desc: Dictionary = {}
 var running: bool = false
@@ -57,11 +49,11 @@ var _puffs: Array = []
 var _boom_parts: Array = []
 var _stars: Array = []
 var _clouds: Array = []
-var _bushes: Array = []
-var _flowers: Array = []
-var _redraw_acc := 0.0        # cọ trên bãi cát phía trước đảo
-var _eff := Rect2(4, 4, 4, 4)  # vùng cỏ đang hiện (nở dần ra khi đang cải tạo)
-var _vr := Rect2(4, 4, 4, 4)  # vùng lưới đang được căn khung; thu phóng mượt khi đất mở rộng
+var _map: GameMap
+var _slot_rects: Dictionary = {}    # chỗ đặt công trình đọc từ bản đồ
+var _redraw_acc := 0.0
+var _eff := Rect2(0, 0, 1, 1)    # vùng đã giải tỏa đang hiện (nở dần khi cải tạo)
+var _vr := Rect2(0, 0, 1, 1)     # vùng lưới đang căn khung; thu phóng mượt khi đất mở rộng
 var _items: Array = []
 var _anchors: Array = []
 var _ox := 0.0
@@ -71,6 +63,8 @@ var _cam := 0.0
 var _mono: Font
 var _disp: Font
 var _chip_sb: StyleBoxFlat
+var _tex_pad_empty: Texture2D   # bệ phóng không có tên lửa
+var _tex_rocket: Texture2D      # tên lửa riêng
 var _reduce_motion := false
 
 
@@ -81,7 +75,8 @@ func _ready() -> void:
 		_stars.append({"x": rng.randf(), "y": rng.randf(), "r": rng.randf() * 1.6 + 0.8, "ph": rng.randf() * 6.0})
 	for i in 7:
 		_clouds.append({"x": rng.randf(), "y": 0.03 + rng.randf() * 0.3, "s": 0.7 + rng.randf() * 0.9, "v": 4.0 + rng.randf() * 6.0})
-	_make_scenery(rng)
+	_map = GameMap.load_map(GameData.MAP_ID)
+	_load_slots()
 	Game.changed.connect(queue_redraw)
 	resized.connect(queue_redraw)
 	_vr = _vr_target()
@@ -91,48 +86,36 @@ func _ready() -> void:
 	_disp = SystemFont.new()
 	_disp.font_names = PackedStringArray(["Bahnschrift", "Segoe UI Semibold", "Segoe UI"])
 	_chip_sb = UIKit.flat(UIKit.PANEL, UIKit.LINE, 2, 8)
+	_tex_pad_empty = load(SPRITE_DIR + "launch_pad_empty.png")
+	_tex_rocket = load(SPRITE_DIR + "launch_pad_rocket.png")
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_reduce_motion = ProjectSettings.get_setting("gui/theme/reduce_motion", false)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 ## Vùng đất theo giai đoạn (0 = bãi khởi điểm, 1 = quảng trường, 2 = toàn đảo).
 func _region(stage: int) -> Rect2:
-	return [CORE, PLAZA, FULL][clampi(stage, 0, 2)]
+	return _map.stage_rect(stage)
 
 
 func _land_stage() -> int:
 	return int(Game.s.land.stage)
 
 
-## Cây, bụi và hoa trên cỏ: rải sẵn khắp khu 10×10 (tránh chỗ công trình); chỉ vẽ cây nằm trên ô đất đã mở.
-func _make_scenery(rng: RandomNumberGenerator) -> void:
-	var zones: Array = []    # [tâm, bán kính]: chỗ công trình, giữ trống
-	for pc in PAD_SLOTS:
-		zones.append([pc, 1.7])
-	zones.append([CTRL_AT.get_center(), 1.2])
-	zones.append([ASM_AT.get_center(), 1.7])
-	zones.append([SHOP_AT.get_center(), 1.7])
-	zones.append([WX_AT, 1.0])
-	zones.append([Vector2(9.2, 7.7), 2.1])
-	var area := FULL.grow(-0.55)
-	var tries := 0
-	while _bushes.size() < 32 and tries < 4000:
-		tries += 1
-		var g := Vector2(area.position.x + rng.randf() * area.size.x, area.position.y + rng.randf() * area.size.y)
-		var bad := false
-		for z in zones:
-			if (z[0] as Vector2).distance_to(g) < float(z[1]):
-				bad = true
-		for b in _bushes:
-			if (b.g as Vector2).distance_to(g) < 1.15:
-				bad = true
-		if bad:
-			continue
-		var tree: bool = rng.randf() < 0.7
-		var col := Color.html("#5fb83a").lerp(Color.html("#7ccf45"), rng.randf())
-		_bushes.append({"g": g, "tree": tree, "k": (0.6 + rng.randf() * 0.25) if tree else (0.55 + rng.randf() * 0.3), "col": col})
-	for i in 60:
-		_flowers.append(Vector2(area.position.x + rng.randf() * area.size.x, area.position.y + rng.randf() * area.size.y))
+## Nạp chỗ đặt công trình từ bản đồ (kiểu actor "slot").
+func _load_slots() -> void:
+	_slot_rects.clear()
+	for k in _map.slot_keys():
+		_slot_rects[String(k)] = _map.slot(String(k))
+
+
+func _slot(key: String) -> Rect2:
+	return _slot_rects.get(key, Rect2())
+
+
+## Chỗ đặt của bệ phóng thứ i (0, 1, 2) → slot "pad1", "pad2", "pad3".
+func _pad_slot(i: int) -> Rect2:
+	return _slot("pad%d" % (mini(i, 2) + 1))
 
 
 # ======================= Điều khiển phóng =======================
@@ -269,7 +252,7 @@ func _screen_space() -> void:
 
 ## Bề dày nét viền: giữ gần cố định theo pixel để cảnh không bị mảnh khi thu nhỏ.
 func _ow() -> float:
-	return clampf(3.0 / _sc, 3.0, 6.5)
+	return clampf(2.2 / _sc, 2.2, 4.5)
 
 
 func _poly(pts: Array, fill: Color, ow: float = -1.0) -> void:
@@ -311,15 +294,6 @@ func _box(gx: float, gy: float, w: float, d: float, h: float, top: Color, lc: Co
 	_poly([t00, t10, t11, t01], top)
 
 
-## Ô cửa / vạch trang trí trên mặt trái (u dọc theo gx, v theo chiều cao).
-func _wall_l(gx: float, gy: float, w: float, d: float, u0: float, u1: float, v0: float, v1: float, col: Color, z: float = 0.0) -> void:
-	_poly([_iso(gx + u0 * w, gy + d, z + v0), _iso(gx + u1 * w, gy + d, z + v0), _iso(gx + u1 * w, gy + d, z + v1), _iso(gx + u0 * w, gy + d, z + v1)], col, _ow() * 0.55)
-
-
-func _wall_r(gx: float, gy: float, w: float, d: float, u0: float, u1: float, v0: float, v1: float, col: Color, z: float = 0.0) -> void:
-	_poly([_iso(gx + w, gy + u0 * d, z + v0), _iso(gx + w, gy + u1 * d, z + v0), _iso(gx + w, gy + u1 * d, z + v1), _iso(gx + w, gy + u0 * d, z + v1)], col, _ow() * 0.55)
-
-
 func _flat_tile(gx: float, gy: float, w: float, d: float, col: Color, z: float = 0.0) -> void:
 	draw_colored_polygon(PackedVector2Array([_iso(gx, gy, z), _iso(gx + w, gy, z), _iso(gx + w, gy + d, z), _iso(gx, gy + d, z)]), col)
 
@@ -350,18 +324,18 @@ func _draw() -> void:
 	var vr := _vr.grow(RIM - 0.2)
 	var lx := _iso(vr.position.x, vr.end.y).x
 	var rxe := _iso(vr.end.x, vr.position.y).x
-	var ty := minf(_iso(vr.position.x, vr.position.y).y - 110.0, 60.0)    # chừa chỗ cho tháp và tàu
-	var by := _iso(vr.end.x, vr.end.y).y + 50.0 + CLIFF_H
+	var ty := _iso(vr.position.x, vr.position.y).y - 130.0    # chừa chỗ cho tháp và tàu cao phía sau (toạ độ bản đồ có thể ở bất kỳ đâu)
+	var by := _iso(vr.end.x, vr.end.y).y + 60.0
 	var ww := rxe - lx
 	if size.x < size.y:
-		ww = minf(ww, 780.0)    # màn dọc: cắt bớt hai góc đảo cho đỡ nhỏ
+		ww = minf(ww, 780.0)    # màn dọc: cắt bớt hai góc khu phố cho đỡ nhỏ
 	_sc = minf(minf(avail_w / ww, avail_h / (by - ty)), 1.4)
 	_ox = avail_w * 0.5 - (lx + rxe) * 0.5 * _sc
 	_oy = top_inset * ik + avail_h * 0.5 - (ty + by) * 0.5 * _sc + _cam * _sc
 
-	_draw_sea(wx)
+	_draw_backdrop(wx)
 	_xf()
-	_draw_island()
+	_draw_terrain()
 
 	_items.clear()
 	_anchors.clear()
@@ -398,23 +372,18 @@ func _draw() -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-func _draw_sea(wx: String) -> void:
+## Nền sau cùng: màu xanh da trời của bộ ô Kenney (bản đồ vẽ phủ lên trên, chỉ lộ ra ngoài mép bản đồ).
+func _draw_backdrop(wx: String) -> void:
 	_screen_space()
-	var top := Color.html("#58c4cc")
-	var bot := Color.html("#2c8fa6")
+	var top := Color.html("#7fb3de")
+	var bot := Color.html("#4f89bd")
 	if wx == "storm":
-		top = Color.html("#3f8793")
-		bot = Color.html("#1f5a6c")
+		top = Color.html("#5f7f9c")
+		bot = Color.html("#3a566f")
 	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([top, top, bot, bot]))
-	# Gợn sóng: các vạch ngắn trôi chậm.
-	var drift := 0.0 if _reduce_motion else _t * 14.0
-	for i in 46:
-		var wx0 := fposmod(float((i * 197) % 1000) / 1000.0 * (size.x + 120.0) + drift * (0.6 + float(i % 4) * 0.25), size.x + 120.0) - 60.0
-		var wy0 := float((i * 313) % 1000) / 1000.0 * size.y
-		draw_line(Vector2(wx0, wy0), Vector2(wx0 + 26.0, wy0), Color(1, 1, 1, 0.22), 2.0)
 
 
-## Hình chữ nhật bo góc trên lưới → các điểm iso (dùng cho vùng nước nông, bọt sóng).
+## Hình chữ nhật bo góc trên lưới → các điểm iso (dùng cho nền bê tông dưới công trình).
 func _rrect(r: Rect2, rad: float, n: int = 5, z: float = 0.0) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	var cs: Array = [Vector2(r.end.x - rad, r.position.y + rad), Vector2(r.end.x - rad, r.end.y - rad), Vector2(r.position.x + rad, r.end.y - rad), Vector2(r.position.x + rad, r.position.y + rad)]
@@ -427,22 +396,7 @@ func _rrect(r: Rect2, rad: float, n: int = 5, z: float = 0.0) -> PackedVector2Ar
 	return pts
 
 
-## Nước nông xanh ngọc quanh đảo + hai vòng bọt sóng vỗ nhẹ (kiểu đảo nhiệt đới).
-func _draw_shallows(land: Rect2, z: float = 0.0) -> void:
-	var halo := land.grow(1.7)
-	draw_colored_polygon(_rrect(halo, 1.3, 5, z), Color(0.78, 0.98, 0.93, 0.2))
-	draw_colored_polygon(_rrect(land.grow(1.0), 0.9, 5, z), Color(0.8, 1.0, 0.94, 0.30))
-	var sw := 0.0 if _reduce_motion else sin(_t * 1.6)
-	var foam := land.grow(0.42)
-	var l1 := _rrect(foam.grow(0.10 + 0.05 * sw), 0.45, 5, z)
-	l1.append(l1[0])
-	draw_polyline(l1, Color(1, 1, 1, 0.82), 5.0)
-	var l2 := _rrect(foam.grow(0.46 + 0.09 * sin(_t * 1.6 + 1.7 if not _reduce_motion else 0.0)), 0.6, 5, z)
-	l2.append(l2[0])
-	draw_polyline(l2, Color(1, 1, 1, 0.38), 3.0)
-
-
-## Vùng cỏ đích: vùng của giai đoạn đất hiện tại, nở dần ra vùng đích theo số ngày thi công.
+## Vùng đã giải tỏa đích: vùng của giai đoạn đất hiện tại, nở dần ra vùng đích theo số ngày thi công.
 func _eff_target() -> Rect2:
 	var cur := _region(_land_stage())
 	var land: Dictionary = Game.s.land
@@ -453,102 +407,72 @@ func _eff_target() -> Rect2:
 	return Rect2(cur.position.lerp(tgt.position, f), cur.size.lerp(tgt.size, f))
 
 
-## Đảo theo phối cảnh: mặt nước và bãi cát nằm thấp (z = −CLIFF_H), vùng cỏ nâng cao hơn; hai cạnh gần camera là vách đá
-## (chân vách ra bãi cát); hai cạnh phía sau chỉ lộ đường viền và vài tảng đá.
-func _draw_island() -> void:
+# ---------- địa hình (đọc từ bản đồ, ảnh ô Kenney) ----------
+# Mỗi ô của bản đồ là một ảnh ô trong tileset (mẫu ô → ảnh). Vẽ từ sau ra trước theo đường chéo (gx + gy tăng dần)
+# để cạnh dày của ô trước che đúng ô sau. Ô thuộc vùng giải tỏa mà nằm trong `_eff` (nở dần khi cải tạo) được thay bằng ô bê tông.
+# Quanh vùng đã giải tỏa có tường gạch ở hai cạnh phía sau (vẽ trước công trình).
+
+
+## Ô lưới đang nằm trong màn hình (nới thêm vài ô), cắt theo bản đồ.
+func _visible_cells() -> Rect2i:
+	var lo := Vector2(1.0e9, 1.0e9)
+	var hi := Vector2(-1.0e9, -1.0e9)
+	for c in [Vector2.ZERO, Vector2(size.x, 0.0), size, Vector2(0.0, size.y)]:
+		var g := IsoGrid.world_to_grid(((c as Vector2) - Vector2(_ox, _oy)) / _sc)
+		lo = lo.min(g)
+		hi = hi.max(g)
+	var r := Rect2i(Vector2i(lo.floor()) - Vector2i(2, 2), Vector2i((hi - lo).ceil()) + Vector2i(5, 5))
+	return r.intersection(Rect2i(Vector2i.ZERO, _map.size))
+
+
+## Tỉ lệ vẽ ảnh ô: mặt hình thoi của ảnh khớp đúng một ô lưới (TW × TH).
+func _tile_k() -> Vector2:
+	return Vector2(TW / _map.tileset.face_size.x, TH / _map.tileset.face_size.y)
+
+
+func _draw_terrain() -> void:
+	var v := _visible_cells()
+	var ts := _map.tileset
+	var k := _tile_k()
+	var sz := ts.tile_size * k
+	var off := ts.top_vertex * k
 	var e := _eff
-	var isl := e.grow(RIM)
-	var zw := -CLIFF_H
-	_draw_shallows(isl, zw)
-	var shadow := _rrect(isl.grow(0.3), 0.9, 5, zw)
-	for k in shadow.size():
-		shadow[k] += Vector2(0, 12)
-	draw_colored_polygon(shadow, Color(0.1, 0.35, 0.45, 0.22))
-	_draw_beach(isl)
-	_draw_cliffs(e)
-	# Cỏ: một mảng xanh, thêm vài ô sáng hơn cho đỡ phẳng.
-	var corners := PackedVector2Array([_iso(e.position.x, e.position.y), _iso(e.end.x, e.position.y), _iso(e.end.x, e.end.y), _iso(e.position.x, e.end.y)])
-	draw_colored_polygon(corners, Color.html("#7fbf40"))
-	var lite := Color.html("#8bc948")
-	for i in range(floori(e.position.x), ceili(e.end.x)):
-		for j in range(floori(e.position.y), ceili(e.end.y)):
-			if (i * 73 + j * 151) % 4 == 0 and e.encloses(Rect2(float(i), float(j), 1.0, 1.0)):
-				_flat_tile(float(i), float(j), 1.0, 1.0, lite)
-	var ln := PackedVector2Array(corners)
-	ln.append(corners[0])
-	draw_polyline(ln, INK, _ow())
-	_draw_rim_rocks(e)
+	for s in range(v.position.x + v.position.y, v.end.x + v.end.y - 1):
+		for x in range(maxi(v.position.x, s - v.end.y + 1), mini(v.end.x, s - v.position.y + 1)):
+			var y := s - x
+			var c := Vector2i(x, y)
+			var t := _map.template_at(c)
+			if _map.zone_at(c) != GameMap.NO_ZONE and e.has_point(Vector2(float(x) + 0.5, float(y) + 0.5)):
+				t = ts.cleared[(x * 7 + y * 13) % ts.cleared.size()]
+			var tex := ts.texture_of(t)
+			if tex != null:
+				draw_texture_rect(tex, Rect2(_iso(float(x), float(y)) - off, sz), false)
+			else:
+				# Mẫu không có ảnh (cỏ hoang): hình thoi phẳng màu loại địa hình, xen kẽ hai sắc cho đỡ đều.
+				var col := ts.color_of(t)
+				if (x + y) % 2 == 0:
+					col = col.lightened(0.05)
+				var d := 0.02
+				draw_colored_polygon(PackedVector2Array([_iso(float(x) - d, float(y) - d), _iso(float(x + 1) + d, float(y) - d), _iso(float(x + 1) + d, float(y + 1) + d), _iso(float(x) - d, float(y + 1) + d)]), col)
+	_draw_lot_walls()
 
 
-## Bãi cát thấp bao quanh đảo (ở mực nước); phần phía sau bị vùng cỏ che đi.
-func _draw_beach(isl: Rect2) -> void:
-	var pts := _rrect(isl, 0.9, 5, -CLIFF_H)
-	draw_colored_polygon(pts, Color.html("#f1de9c"))
-	var ln := PackedVector2Array(pts)
-	ln.append(pts[0])
-	draw_polyline(ln, INK, _ow())
-
-
-## Vách đá thấp ở hai cạnh gần camera: mép cỏ ở độ cao 0, chân vách chạm bãi cát (z = −CLIFF_H).
-## Cạnh y = e.end.y quay mặt về +gy (trái-dưới); cạnh x = e.end.x quay mặt về +gx (phải-dưới, tối hơn).
-func _draw_cliffs(e: Rect2) -> void:
-	var zb := -CLIFF_H
-	var ow := _ow()
-	var face_a := Color.html("#9a7653")
-	var face_b := Color.html("#7d5a42")
-	var lip := Color.html("#5f9b2f")
-	var strata := Color(0, 0, 0, 0.2)
-	var na := maxi(2, int(ceil(e.size.x / 0.5)))
-	for k in na:
-		var x0 := e.position.x + e.size.x * float(k) / float(na)
-		var x1 := e.position.x + e.size.x * float(k + 1) / float(na)
-		var col := face_a.lerp(face_a.darkened(0.14), float((k * 37) % 5) / 4.0)
-		draw_colored_polygon(PackedVector2Array([_iso(x0, e.end.y, 0.0), _iso(x1, e.end.y, 0.0), _iso(x1, e.end.y, zb), _iso(x0, e.end.y, zb)]), col)
-		draw_colored_polygon(PackedVector2Array([_iso(x0, e.end.y, 0.0), _iso(x1, e.end.y, 0.0), _iso(x1, e.end.y, -8.0), _iso(x0, e.end.y, -8.0)]), lip)
-	draw_line(_iso(e.position.x, e.end.y, zb * 0.45), _iso(e.end.x, e.end.y, zb * 0.45), strata, 2.0)
-	var nb := maxi(2, int(ceil(e.size.y / 0.5)))
-	for k in nb:
-		var y0 := e.position.y + e.size.y * float(k) / float(nb)
-		var y1 := e.position.y + e.size.y * float(k + 1) / float(nb)
-		var col2 := face_b.lerp(face_b.darkened(0.14), float((k * 29) % 5) / 4.0)
-		draw_colored_polygon(PackedVector2Array([_iso(e.end.x, y0, 0.0), _iso(e.end.x, y1, 0.0), _iso(e.end.x, y1, zb), _iso(e.end.x, y0, zb)]), col2)
-		draw_colored_polygon(PackedVector2Array([_iso(e.end.x, y0, 0.0), _iso(e.end.x, y1, 0.0), _iso(e.end.x, y1, -8.0), _iso(e.end.x, y0, -8.0)]), lip.darkened(0.12))
-	draw_line(_iso(e.end.x, e.position.y, zb * 0.45), _iso(e.end.x, e.end.y, zb * 0.45), strata, 2.0)
-	# Nét viền: đáy và đỉnh hai mặt, hai đầu và đường góc trước.
-	draw_polyline(PackedVector2Array([_iso(e.position.x, e.end.y, 0.0), _iso(e.end.x, e.end.y, 0.0), _iso(e.end.x, e.position.y, 0.0)]), INK, ow)
-	draw_polyline(PackedVector2Array([_iso(e.position.x, e.end.y, zb), _iso(e.end.x, e.end.y, zb), _iso(e.end.x, e.position.y, zb)]), INK, ow)
-	draw_line(_iso(e.position.x, e.end.y, 0.0), _iso(e.position.x, e.end.y, zb), INK, ow)
-	draw_line(_iso(e.end.x, e.end.y, 0.0), _iso(e.end.x, e.end.y, zb), INK, ow)
-	draw_line(_iso(e.end.x, e.position.y, 0.0), _iso(e.end.x, e.position.y, zb), INK, ow)
-	# Tảng đá ở chân vách và trên mép cỏ.
-	var rock := Color.html("#b8926c")
-	for k in range(1, na, 2):
-		var xx := e.position.x + e.size.x * float(k) / float(na)
-		_boulder(_iso(xx, e.end.y + 0.16, zb) + Vector2(0, -5), 7.0 + float((k * 7) % 4) * 2.0, rock, float(k))
-	for k in range(1, nb, 2):
-		var yy := e.position.y + e.size.y * float(k) / float(nb)
-		_boulder(_iso(e.end.x + 0.16, yy, zb) + Vector2(0, -5), 7.0 + float((k * 5) % 4) * 2.0, rock, float(k) + 3.0)
-
-
-## Tảng đá dọc hai mép phía sau của vùng cỏ (phía sau không thấy vách, chỉ thấy bờ núi chạy ngang).
-func _draw_rim_rocks(e: Rect2) -> void:
-	var rock := Color.html("#b8926c")
-	var nl := maxi(2, int(ceil(e.size.y / 0.9)))
-	for k in nl + 1:
-		var y := e.position.y + e.size.y * float(k) / float(nl)
-		_boulder(_iso(e.position.x - 0.05, y, 0.0) + Vector2(0, -4), 8.0 + float((k * 7) % 4) * 2.2, rock, float(k))
-	var nr := maxi(2, int(ceil(e.size.x / 0.9)))
-	for k in range(1, nr + 1):
-		var x := e.position.x + e.size.x * float(k) / float(nr)
-		_boulder(_iso(x, e.position.y - 0.05, 0.0) + Vector2(0, -4), 8.0 + float((k * 5) % 4) * 2.2, rock, float(k) + 5.0)
-
-
-## Tảng đá tròn có viền trên sống núi (làm bờ núi bớt vuông vức).
-func _boulder(c: Vector2, r: float, col: Color, seed_v: float) -> void:
-	var ow := _ow()
-	draw_circle(c, r + ow, INK)
-	draw_circle(c, r, col.lerp(Color.html("#9c7757"), fposmod(seed_v * 0.37, 1.0) * 0.6))
-	draw_circle(c + Vector2(-r * 0.28, -r * 0.32), r * 0.5, col.lightened(0.12))
+## Tường gạch đỏ dọc hai cạnh phía sau của vùng đã giải tỏa (mỗi tấm dài đúng một cạnh ô).
+func _draw_lot_walls() -> void:
+	var ts := _map.tileset
+	var k := _tile_k().x * ts.prop_scale("wall_x")
+	var x0 := roundi(_eff.position.x)
+	var y0 := roundi(_eff.position.y)
+	var x1 := roundi(_eff.end.x)
+	var y1 := roundi(_eff.end.y)
+	var tex_y := ts.prop_texture("wall_y", 0)
+	var an_y := ts.prop_anchor("wall_y", 0)
+	for y in range(y0, y1):
+		draw_texture_rect(tex_y, Rect2(_iso(float(x0), float(y + 1)) - an_y * k, tex_y.get_size() * k), false)
+	var tex_x := ts.prop_texture("wall_x", 0)
+	var an_x := ts.prop_anchor("wall_x", 0)
+	for x in range(x0, x1):
+		draw_texture_rect(tex_x, Rect2(_iso(float(x + 1), float(y0)) - an_x * k, tex_x.get_size() * k), false)
 
 
 # ---------- cải tạo đất: dọn đá, phát quang ----------
@@ -578,7 +502,7 @@ func _draw_reclaim() -> void:
 
 
 func _draw_land_marker(cr: Rect2) -> void:
-	var c := _iso(cr.end.x + 0.35, cr.end.y + 0.35, 26.0 + (0.0 if _reduce_motion else sin(_t * 3.0) * 4.0))
+	var c := _iso(cr.end.x + 0.9, cr.get_center().y, 26.0 + (0.0 if _reduce_motion else sin(_t * 3.0) * 4.0))
 	draw_circle(c, 19.0 + _ow(), INK)
 	draw_circle(c, 19.0, UIKit.IGNITE)
 	draw_rect(Rect2(c.x - 9, c.y - 2, 18, 4), INK)
@@ -606,111 +530,73 @@ func _draw_digger() -> void:
 		draw_circle(pp, 9.0 + ph * 12.0, Color(0.78, 0.68, 0.52, 0.55 * (1.0 - ph)))
 
 
-## Cọ trên bãi cát ở chân vách phía trước (bãi nằm thấp hơn mép cỏ CLIFF_H).
-func _add_palms() -> void:
-	var e := _eff
-	var pts: Array = []
-	for f in [0.25, 0.75]:
-		pts.append(Vector2(e.end.x + RIM * 0.55, e.position.y + e.size.y * f))
-		pts.append(Vector2(e.position.x + e.size.x * f, e.end.y + RIM * 0.55))
-	for i in pts.size():
-		var pg: Vector2 = pts[i]
-		_items.append([pg.x + pg.y, _draw_palm.bind(_iso(pg.x, pg.y, -CLIFF_H), 0.58 + 0.08 * float(i % 3), float(i) * 1.9)])
-
-
-# ---------- ô cát dưới công trình ----------
+# ---------- nền bê tông dưới công trình ----------
 
 func _plot(r: Rect2) -> void:
 	var q := r.intersection(_eff.grow(-0.1))
 	if q.size.x < 0.3 or q.size.y < 0.3:
 		return
 	var pts := _rrect(q, minf(0.3, minf(q.size.x, q.size.y) * 0.4), 3)
-	draw_colored_polygon(pts, Color.html("#efdca2"))
+	draw_colored_polygon(pts, Color(0.78, 0.75, 0.66))
 	var ln := pts.duplicate()
 	ln.append(pts[0])
-	draw_polyline(ln, Color(0.55, 0.42, 0.2, 0.75), 2.5)
+	draw_polyline(ln, Color(0.5, 0.46, 0.38, 0.7), 2.5)
 
 
 func _add_plots() -> void:
 	var s: Dictionary = Game.s
 	var f_: Dictionary = s.fac
-	var rects: Array = [CTRL_AT.grow(0.3)]
+	var rects: Array = [_slot("ctrl")]
 	for i in s.pads.size():
-		var pc: Vector2 = PAD_SLOTS[i]
-		rects.append(Rect2(pc.x - PAD_SIZE * 0.5 - 0.35, pc.y - PAD_SIZE * 0.5 - 0.35, PAD_SIZE + 0.7, PAD_SIZE + 0.7))
-	if int(f_.asm) > 0:
-		rects.append(ASM_AT.grow(0.3))
-	if int(f_.shop) > 0:
-		rects.append(SHOP_AT.grow(0.3))
-	if int(f_.wx) > 0:
-		rects.append(Rect2(WX_AT.x - 0.55, WX_AT.y - 0.55, 1.1, 1.1))
-	if int(f_.fuel) > 0:
-		rects.append(Rect2(8.0, 6.9, 2.0, 1.7))
+		rects.append(_pad_slot(i))
+	for k in ["asm", "shop", "wx", "fuel"]:
+		if int(f_[k]) > 0:
+			rects.append(_slot(k))
 	for r in rects:
-		var c := (r as Rect2).get_center()
-		_items.append([c.x + c.y - 8.0, _plot.bind(r)])
+		var g := (r as Rect2).grow(0.3)
+		var c := g.get_center()
+		_items.append([c.x + c.y - 8.0, _plot.bind(g)])
 
 
 # ---------- danh sách vẽ theo độ sâu ----------
+
+## Khoá sắp xếp chiều sâu của một nền: đỉnh gần camera nhất (gx + gy), cùng khoá với cây và bụi.
+func _depth(r: Rect2) -> float:
+	return r.end.x + r.end.y
+
 
 func _build_items() -> void:
 	var s: Dictionary = Game.s
 	var st: int = int(s.land.stage)
 	_add_plots()
-	_add_palms()
-	# Cây, bụi, hoa chỉ mọc trên vùng cỏ đang có.
-	var grass := _eff.grow(-0.25)
-	for f in _flowers:
-		var fg: Vector2 = f
-		if grass.has_point(fg):
-			_items.append([fg.x + fg.y - 0.5, _draw_flower.bind(fg)])
-	for b in _bushes:
-		var bg: Vector2 = b.g
-		if grass.has_point(bg):
-			_items.append([bg.x + bg.y, _draw_bush.bind(b)])
+	_add_actors()
 
 	var f_: Dictionary = s.fac
 	var cur: Dictionary = {} if running else Game.current_sel()
 
 	# Trung tâm điều khiển (luôn có): chạm để mở hợp đồng.
-	var cc := CTRL_AT
-	_items.append([cc.position.x + cc.position.y + cc.size.x, _draw_control])
-	_reg("contracts", 0, _iso(cc.position.x + cc.size.x * 0.5, cc.position.y + cc.size.y * 0.5, 30.0), 56.0)
+	var ctrl := _slot("ctrl")
+	_items.append([_depth(ctrl), _draw_building.bind("ctrl", ctrl, 0)])
+	_reg_at("contracts", 0, ctrl, 150.0, 70.0)
 
 	# Công trình: chỉ có ô trống để xây khi đã cải tạo Lô II.
-	_facility_item("asm", f_.asm, ASM_AT)
-	_facility_item("shop", f_.shop, SHOP_AT)
-	if int(f_.wx) > 0 or st >= 1:
-		_items.append([WX_AT.x + WX_AT.y, _draw_weather_mast.bind(int(f_.wx))])
-		_reg("fac", "wx", _iso(WX_AT.x, WX_AT.y, 40.0), 44.0)
-	var fuel_lv: int = f_.fuel
-	if fuel_lv == 0:
-		if st >= 1:
-			var fr := Rect2(FUEL_AT[0].x - 0.5, FUEL_AT[0].y - 0.5, 1.8, 1.8)
-			_items.append([fr.position.x + fr.position.y + 1.8, _draw_marker.bind(fr, "fuel")])
-			_reg("fac", "fuel", _iso(fr.position.x + 0.9, fr.position.y + 0.9, 20.0), 56.0)
-	else:
-		for i in fuel_lv:
-			var fp: Vector2 = FUEL_AT[i]
-			_items.append([fp.x + fp.y, _draw_tank.bind(fp)])
-		var f0: Vector2 = FUEL_AT[0]
-		_reg("fac", "fuel", _iso(f0.x + 0.2, f0.y + 0.2, 24.0), 58.0)
+	for key in ["asm", "shop", "wx", "fuel"]:
+		_facility_item(key, int(f_[key]))
 
 	# Bệ phóng + ô bệ mới.
 	var n: int = s.pads.size()
 	for i in n:
 		var pad: Dictionary = s.pads[i]
-		var c: Vector2 = PAD_SLOTS[i]
+		var r := _pad_slot(i)
 		var sel: bool = (not running) and (not cur.p.is_empty()) and cur.p.id == pad.id
-		_items.append([c.x + c.y, _draw_pad.bind(c, pad, sel)])
-		_reg("pad", pad.id, _iso(c.x, c.y, PAD_H + 50.0), 76.0)
+		_items.append([_depth(r), _draw_pad.bind(r, pad, sel)])
+		_reg_at("pad", pad.id, r, 170.0, 80.0)
 		if sel and not cur.r.is_empty() and not running:
-			_items.append([c.x + c.y + 0.6, _draw_rocket_at.bind(_iso(c.x, c.y, PAD_H), cur.r.type, 1.0, 0.0, 0.0)])
+			_items.append([_depth(r) + 0.6, _draw_rocket_at.bind(_rocket_base(r), cur.r.type, 1.0, 0.0, 0.0)])
 	if n < 3 and st >= 1:
-		var c2: Vector2 = PAD_SLOTS[n]
-		var r2 := Rect2(c2.x - PAD_SIZE * 0.5, c2.y - PAD_SIZE * 0.5, PAD_SIZE, PAD_SIZE)
-		_items.append([c2.x + c2.y, _draw_marker.bind(r2, "pad")])
-		_reg("newpad", n, _iso(c2.x, c2.y, 26.0), 62.0)
+		var r2 := _pad_slot(n)
+		_items.append([_depth(r2), _draw_marker.bind(r2, "pad%d" % (n + 1))])
+		_reg_at("newpad", n, r2, 70.0, 70.0)
 
 	# Cải tạo đất: máy ủi khi đang thi công, bong bóng "+" khi còn có thể cải tạo.
 	if st < 2:
@@ -720,272 +606,242 @@ func _build_items() -> void:
 			_reg("land", 0, _iso(da.x + 0.5, da.y, 26.0), 70.0)
 		else:
 			var cr := _eff
-			_items.append([cr.end.x + cr.end.y + 3.0, _draw_land_marker.bind(cr)])
-			_reg("land", 0, _iso(cr.end.x + 0.35, cr.end.y + 0.35, 24.0), 62.0)
+			_items.append([cr.end.x + cr.get_center().y + 1.0, _draw_land_marker.bind(cr)])
+			_reg("land", 0, _iso(cr.end.x + 0.9, cr.get_center().y, 24.0), 62.0)
 
 
-func _facility_item(key: String, lv: int, r: Rect2) -> void:
+## Đưa các actor trang trí của bản đồ vào danh sách vẽ: bỏ những cái ngoài màn hình, và đồ đổ nát (Debris) đã nằm trong vùng giải tỏa.
+func _add_actors() -> void:
+	var cleared := _eff.grow(0.3)
+	for a in _map.actors:
+		var type := String(a.Type)
+		if not ACTOR_DRAW.has(type):
+			continue
+		var g: Vector2 = a.Location
+		var sz: Vector2 = a.get("Size", Vector2.ZERO)
+		var mid := g + sz * 0.5
+		if bool(a.get("Debris", false)) and cleared.has_point(mid):
+			continue
+		var sp := _s(_iso(mid.x, mid.y))
+		if sp.x < -260.0 or sp.x > size.x + 260.0 or sp.y < -420.0 or sp.y > size.y + 260.0:
+			continue
+		var front := g + sz
+		if type == "car" or type == "wreck":
+			front += Vector2(1.0, 0.0)
+		_items.append([front.x + front.y, Callable(self, String(ACTOR_DRAW[type])).bind(a)])
+
+
+func _facility_item(key: String, lv: int) -> void:
 	if lv == 0 and _land_stage() < 1:
 		return    # chưa có đất để xây: chưa hiện ô trống
-	var c := r.get_center()
+	var r := _slot(key)
 	if lv == 0:
-		_items.append([c.x + c.y, _draw_marker.bind(r, key)])
-	elif key == "asm":
-		_items.append([c.x + c.y, _draw_hall.bind(r, lv)])
+		_items.append([_depth(r), _draw_marker.bind(r, key)])
+		_reg_at("fac", key, r, 70.0, 70.0)
 	else:
-		_items.append([c.x + c.y, _draw_shop.bind(r, lv)])
-	_reg("fac", key, _iso(c.x, c.y, 30.0), 64.0)
+		_items.append([_depth(r), _draw_building.bind(key, r, lv)])
+		_reg_at("fac", key, r, 120.0, 80.0)
+
+
+## Điểm chạm: tâm nền `r` nâng lên `h` px, bán kính chạm `rad` (đều tính theo toạ độ thế giới).
+func _reg_at(kind: String, key: Variant, r: Rect2, h: float, rad: float) -> void:
+	var c := r.get_center()
+	_reg(kind, key, _iso(c.x, c.y, h), rad)
 
 
 func _reg(kind: String, key: Variant, world_pos: Vector2, r_world: float) -> void:
 	_anchors.append({"kind": kind, "key": key, "pos": _s(world_pos), "r": maxf(r_world * _sc, 30.0)})
 
 
-# ---------- cây, bụi, hoa ----------
+# ---------- actor của bản đồ ----------
+# Mỗi hàm nhận một actor (Dictionary đọc từ map.json): Location, Size, Facing (0 = dọc theo x, 256 = dọc theo y), Color, Scale, Height, Variant…
+# Phong cách Kenney: màu phẳng, không viền; cây, đèn, rào là ảnh prop trong tileset.
 
-func _foliage(base: Vector2, circles: Array, col: Color, k: float) -> void:
-	_ell(base + Vector2(0, 3), 30.0 * k, 11.0 * k, Color(0.12, 0.3, 0.12, 0.3))
-	var ow := _ow()
-	for c in circles:
-		draw_circle(base + Vector2(c.x, c.y) * k, c.z * k + ow, INK)
-	for c in circles:
-		draw_circle(base + Vector2(c.x, c.y) * k, c.z * k, col)
-	for c in circles:
-		draw_circle(base + Vector2(c.x - c.z * 0.22, c.y - c.z * 0.32) * k, c.z * 0.55 * k, col.lightened(0.2))
-
-
-func _draw_bush(b: Dictionary) -> void:
-	var g: Vector2 = b.g
-	var base := _iso(g.x, g.y)
-	var k: float = b.k
-	var col: Color = b.col
-	if b.tree:
-		var tk := 1.0 * k
-		_poly([base + Vector2(-8, 0) * tk, base + Vector2(8, 0) * tk, base + Vector2(5, -46) * tk, base + Vector2(-5, -46) * tk], Color.html("#d99c4e"))
-		_foliage(base, [Vector3(0, -78, 34), Vector3(-27, -56, 26), Vector3(27, -58, 27), Vector3(0, -50, 30)], col, tk)
-	else:
-		_foliage(base, [Vector3(0, -14, 17), Vector3(-17, -8, 13), Vector3(17, -9, 14), Vector3(0, -5, 15)], col, k)
+## Khối hộp phẳng không viền (mặt trái +gy, mặt phải +gx, mặt trên), dùng cho nhà phố, xe, nhà hoang.
+func _box_flat(gx: float, gy: float, w: float, d: float, h: float, top: Color, lc: Color, rc: Color, z: float = 0.0) -> void:
+	var b10 := _iso(gx + w, gy, z)
+	var b11 := _iso(gx + w, gy + d, z)
+	var b01 := _iso(gx, gy + d, z)
+	var t00 := _iso(gx, gy, z + h)
+	var t10 := _iso(gx + w, gy, z + h)
+	var t11 := _iso(gx + w, gy + d, z + h)
+	var t01 := _iso(gx, gy + d, z + h)
+	draw_colored_polygon(PackedVector2Array([b01, b11, t11, t01]), lc)
+	draw_colored_polygon(PackedVector2Array([b10, b11, t11, t10]), rc)
+	draw_colored_polygon(PackedVector2Array([t00, t10, t11, t01]), top)
 
 
-## Cây dừa: thân cong có viền, tán lá cọ xòe đung đưa nhẹ (nhóm cây ven biển).
-func _draw_palm(base: Vector2, k: float, ph: float) -> void:
-	var ow := _ow()
-	_ell(base + Vector2(0, 3), 26.0 * k, 9.0 * k, Color(0.1, 0.25, 0.2, 0.28))
-	var sway := 0.0 if _reduce_motion else sin(_t * 1.3 + ph) * 3.0
-	var top := base + Vector2((9.0 + sway) * k, -84.0 * k)
-	var trunk := _curve(base, base + Vector2(-9.0 * k, -42.0 * k), top, 10)
-	draw_polyline(trunk, INK, 10.0 * k + ow * 2.0, true)
-	draw_polyline(trunk, Color.html("#d99c4e"), 10.0 * k, true)
-	draw_polyline(trunk, Color.html("#eab86e"), 3.0 * k, true)
-	var leaf := Color.html("#4fb04a")
-	var angs: Array = [-2.75, -2.2, -1.45, -0.7, -0.2, 0.35]
-	for i in angs.size():
-		var a: float = float(angs[i]) + (0.0 if _reduce_motion else sin(_t * 1.6 + ph + float(i)) * 0.05)
-		_palm_frond(top, a, (50.0 if i % 2 == 0 else 42.0) * k, k, leaf if i % 2 == 0 else leaf.lightened(0.14))
-	draw_circle(top + Vector2(-5, 5) * k, 5.0 * k + ow * 0.6, INK)
-	draw_circle(top + Vector2(-5, 5) * k, 5.0 * k, Color.html("#8a5a2b"))
-	draw_circle(top + Vector2(5, 6) * k, 5.0 * k + ow * 0.6, INK)
-	draw_circle(top + Vector2(5, 6) * k, 5.0 * k, Color.html("#8a5a2b"))
+## Dải cửa sổ kính chạy quanh hai mặt nhìn thấy của một khối nhà (một đa giác mỗi tầng mỗi mặt: nhẹ cho canvas).
+func _window_bands(gx: float, gy: float, w: float, d: float, h: float) -> void:
+	var glass := Color(0.36, 0.55, 0.72)
+	var lit := Color(1.0, 0.92, 0.66)
+	var rows := int((h - 18.0) / 24.0)
+	for i in rows:
+		var z0 := 16.0 + float(i) * 24.0
+		var on: bool = (i * 7 + int(gx * 3.0) + int(gy)) % 5 == 0
+		var col := lit if on else glass
+		draw_colored_polygon(PackedVector2Array([_iso(gx + w * 0.08, gy + d, z0), _iso(gx + w * 0.92, gy + d, z0), _iso(gx + w * 0.92, gy + d, z0 + 11.0), _iso(gx + w * 0.08, gy + d, z0 + 11.0)]), col)
+		draw_colored_polygon(PackedVector2Array([_iso(gx + w, gy + d * 0.08, z0), _iso(gx + w, gy + d * 0.92, z0), _iso(gx + w, gy + d * 0.92, z0 + 11.0), _iso(gx + w, gy + d * 0.08, z0 + 11.0)]), col.darkened(0.15))
 
 
-func _palm_frond(origin: Vector2, a: float, len: float, k: float, col: Color) -> void:
-	var dir := Vector2(cos(a), sin(a))
-	var tip := origin + dir * len + Vector2(0, 17.0 * k)
-	var ctrl := origin + dir * len * 0.55 + Vector2(0, -15.0 * k)
-	var c := _curve(origin, ctrl, tip, 8)
-	var left: Array = []
-	var right: Array = []
-	for i in c.size():
-		var t := float(i) / float(c.size() - 1)
-		var d: Vector2 = (c[mini(i + 1, c.size() - 1)] - c[maxi(i - 1, 0)]).normalized()
-		var nrm := Vector2(-d.y, d.x)
-		var w := lerpf(8.0, 0.8, t) * k
-		left.append(c[i] + nrm * w)
-		right.append(c[i] - nrm * w)
-	right.reverse()
-	left.append_array(right)
-	_poly(left, col)
+## Nhà phố ở các khu láng giềng (chỉ để dựng khung cảnh, không chơi được).
+func _draw_cbuilding(a: Dictionary) -> void:
+	var g: Vector2 = a.Location
+	var sz: Vector2 = a.Size
+	var h: float = float(a.get("Height", 80.0))
+	var col: Color = a.get("Color", Color(0.8, 0.78, 0.72))
+	_box_flat(g.x, g.y, sz.x, sz.y, h, col.lightened(0.12), col, col.darkened(0.16))
+	_window_bands(g.x, g.y, sz.x, sz.y, h)
+	_box_flat(g.x + sz.x * 0.55, g.y + sz.y * 0.2, 0.9, 0.7, 7.0, Color(0.85, 0.87, 0.88), Color(0.7, 0.73, 0.76), Color(0.6, 0.63, 0.66), h)
 
 
-func _draw_flower(g: Vector2) -> void:
-	var c := _iso(g.x, g.y)
-	draw_circle(c, 5.5, INK)
-	draw_circle(c, 3.8, Color.html("#fffbe8"))
-	draw_circle(c, 1.5, Color.html("#f6c33b"))
+## Nhà hoang trong bãi chưa giải tỏa.
+func _draw_shed(a: Dictionary) -> void:
+	var g: Vector2 = a.Location
+	var sz: Vector2 = a.Size
+	var h: float = float(a.get("Height", 40.0))
+	var col: Color = a.get("Color", Color(0.72, 0.7, 0.64))
+	_box_flat(g.x, g.y, sz.x, sz.y, h, col.lightened(0.1), col, col.darkened(0.18))
+	_window_bands(g.x, g.y, sz.x, sz.y, h)
+
+
+func _draw_car(a: Dictionary) -> void:
+	_vehicle(a.Location, int(a.get("Facing", 0)) == 256, a.get("Color", Color(0.88, 0.35, 0.3)), false, -5.0)
+
+
+func _draw_wreck(a: Dictionary) -> void:
+	_vehicle(a.Location, int(a.get("Facing", 0)) == 256, a.get("Color", Color(0.65, 0.42, 0.3)), true, 0.0)
+
+
+## Ô tô (hoặc xác xe): thân và ca-bin, xoay theo trục x hoặc y. `z` âm khi đỗ dưới lòng đường (đường lõm xuống giữa hai vỉa hè).
+func _vehicle(g: Vector2, along_y: bool, col: Color, wreck: bool, z: float) -> void:
+	var w := 0.6 if along_y else 1.2
+	var d := 1.2 if along_y else 0.6
+	_ell(_iso(g.x + w * 0.5, g.y + d * 0.5, z) + Vector2(0, 2), 24.0, 8.0, Color(0, 0, 0, 0.18))
+	_box_flat(g.x, g.y, w, d, 8.0, col.lightened(0.14), col, col.darkened(0.18), z)
+	var glass := Color(0.62, 0.8, 0.9) if not wreck else Color(0.3, 0.34, 0.38)
+	_box_flat(g.x + w * 0.2, g.y + d * 0.2, w * 0.6, d * 0.6, 7.0, glass.lightened(0.1), glass, glass.darkened(0.15), z + 8.0)
+
+
+## Prop trong tileset (cây, đèn, rào): ảnh + điểm neo + tỉ lệ lấy từ tileset; `Variant` chọn biến thể, `Scale` nhân thêm.
+func _draw_prop(a: Dictionary) -> void:
+	var ts := _map.tileset
+	var type := String(a.Type)
+	var variant := int(a.get("Variant", 0))
+	var tex := ts.prop_texture(type, variant)
+	if tex == null:
+		return
+	var k := ts.prop_scale(type) * float(a.get("Scale", 1.0)) * _tile_k().x
+	var g: Vector2 = a.Location
+	draw_texture_rect(tex, Rect2(_iso(g.x, g.y) - ts.prop_anchor(type, variant) * k, tex.get_size() * k), false)
 
 
 # ---------- công trình ----------
 
-func _draw_control() -> void:
-	var r := CTRL_AT
-	_box(r.position.x, r.position.y, r.size.x, r.size.y, 44.0, Color.html("#8fb7d8"), Color.html("#5f89ad"), Color.html("#7aa3c6"))
-	var win := Color.html("#fff3b0")
-	for i in 3:
-		var u0 := 0.12 + i * 0.3
-		_wall_l(r.position.x, r.position.y, r.size.x, r.size.y, u0, u0 + 0.2, 0.3, 0.62, win)
-		_wall_r(r.position.x, r.position.y, r.size.x, r.size.y, u0, u0 + 0.2, 0.3, 0.62, win)
-	# Ăng-ten + đèn báo.
-	var top := _iso(r.position.x + r.size.x * 0.5, r.position.y + r.size.y * 0.5, 44.0)
-	draw_line(top, top + Vector2(0, -34), INK, _ow() + 1.5)
-	draw_line(top, top + Vector2(0, -34), Color.html("#dfe6ee"), 2.0)
-	var blink := (int(_t / 0.6) % 2 == 1) and not _reduce_motion
-	draw_circle(top + Vector2(0, -36), 5.0 + _ow() * 0.5, INK)
-	draw_circle(top + Vector2(0, -36), 4.0, Color.html("#ff5a4a") if blink else Color.html("#a8483f"))
+# ---------- công trình bằng sprite ----------
+
+## Dữ liệu hình ảnh (ảnh, tỉ lệ, mốc đặt) của công trình `id` — lấy từ danh mục của hệ thống xây dựng.
+func _art(key: String) -> BuildingArt:
+	return BuildingCatalog.get_def(_map.slot_building(key)).art
 
 
-func _draw_hall(r: Rect2, lv: int) -> void:
-	var w := r.size.x + (lv - 1) * 0.2
-	var h := 38.0 + lv * 11.0
-	_box(r.position.x, r.position.y, w, r.size.y, h, Color.html("#d6dde6"), Color.html("#7f93ab"), Color.html("#9db0c6"))
-	# Cổng lớn + vạch cảnh báo.
-	_wall_l(r.position.x, r.position.y, w, r.size.y, 0.28, 0.72, 0.0, h * 0.72 / h, Color.html("#32404e"))
-	_wall_l(r.position.x, r.position.y, w, r.size.y, 0.0, 1.0, 0.0, 0.1, Color.html("#f2b04c"))
-	_wall_r(r.position.x, r.position.y, w, r.size.y, 0.0, 1.0, 0.0, 0.1, Color.html("#e29a30"))
-	for i in lv:
-		var u := 0.12 + i * 0.12
-		_wall_r(r.position.x, r.position.y, w, r.size.y, u, u + 0.07, 0.45, 0.8, Color.html("#fff3b0"))
+## Vẽ một sprite sao cho điểm `art.anchor` của ảnh nằm đúng tâm nền `c` (toạ độ thế giới).
+func _sprite(art: BuildingArt, c: Vector2, tex: Texture2D = null, alpha: float = 1.0) -> void:
+	var t: Texture2D = tex if tex != null else art.texture
+	var k := art.art_scale
+	draw_texture_rect(t, Rect2(c - art.anchor * k, t.get_size() * k), false, Color(1, 1, 1, alpha))
 
 
-func _draw_shop(r: Rect2, lv: int) -> void:
-	var h := 26.0 + lv * 4.0
-	_box(r.position.x, r.position.y, r.size.x, r.size.y, h, Color.html("#f4e2b0"), Color.html("#c9a56b"), Color.html("#dcb97c"))
-	_wall_l(r.position.x, r.position.y, r.size.x, r.size.y, 0.2, 0.46, 0.2, 0.62, Color.html("#fff3b0"))
-	_wall_l(r.position.x, r.position.y, r.size.x, r.size.y, 0.58, 0.82, 0.0, 0.55, Color.html("#5a3b24"))
-	# Mái đỏ nhô ra.
-	_box(r.position.x - 0.12, r.position.y - 0.12, r.size.x + 0.24, r.size.y + 0.24, 9.0, Color.html("#ef7b52"), Color.html("#c25a38"), Color.html("#d96b46"), h)
+## Chấm cấp (vàng = đã đạt) đặt dưới đỉnh nền gần camera.
+func _pips(base: Vector2, lv: int, total: int = 3) -> void:
+	var gap := 16.0
+	for i in total:
+		var p := base + Vector2((float(i) - float(total - 1) * 0.5) * gap, 0.0)
+		draw_circle(p, 7.0, INK)
+		draw_circle(p, 5.0, Color.html("#ffc83d") if i < lv else Color.html("#cfd8e6"))
 
 
-func _draw_weather_mast(lv: int) -> void:
-	var base := _iso(WX_AT.x, WX_AT.y)
-	_ell(base + Vector2(0, 2), 20.0, 8.0, Color(0.1, 0.25, 0.3, 0.25))
-	if lv == 0:
-		_draw_marker(Rect2(WX_AT.x - 0.5, WX_AT.y - 0.5, 1.0, 1.0), "wx")
-		return
-	var mh := 64.0 + lv * 14.0
-	var top := base + Vector2(0, -mh)
-	draw_line(base, top, INK, _ow() + 3.0)
-	draw_line(base, top, Color.html("#e8eef4"), 3.0)
-	var rot := 0.4 if _reduce_motion else _t * 1.4
-	_xf(top, rot)
-	draw_rect(Rect2(-17, -4, 34, 8), INK)
-	draw_rect(Rect2(-15, -2.5, 30, 5), Color.html("#f2f6fa"))
-	_xf()
-	draw_circle(top, 6.0 + _ow() * 0.5, INK)
-	draw_circle(top, 5.0, Color.html("#1fa896"))
+func _front(r: Rect2) -> Vector2:
+	return _iso(r.end.x, r.end.y)
 
 
-func _draw_tank(fp: Vector2) -> void:
-	var base := _iso(fp.x, fp.y)
-	_ell(base + Vector2(0, 2), 32.0, 12.0, Color(0.1, 0.25, 0.3, 0.28))
-	# Chân đỡ + thân cầu.
-	_poly([base + Vector2(-17, 0), base + Vector2(-9, -18), base + Vector2(9, -18), base + Vector2(17, 0)], Color.html("#8a99a8"))
-	var c := base + Vector2(0, -36)
-	draw_circle(c, 24.0 + _ow(), INK)
-	draw_circle(c, 24.0, Color.html("#e4ebf1"))
-	draw_circle(c + Vector2(-6, -7), 13.0, Color.html("#f8fbfd"))
-	draw_arc(c, 24.0, 0.2, PI - 0.2, 16, Color(0.55, 0.62, 0.7, 0.9), 5.0)
-	draw_rect(Rect2(c.x - 21, c.y - 2, 42, 5), Color.html("#ff8a3d"))
+func _draw_building(id: String, r: Rect2, lv: int) -> void:
+	var c := r.get_center()
+	_sprite(_art(id), _iso(c.x, c.y))
+	if lv > 0:
+		_pips(_front(r) + Vector2(0, 16), lv)
 
 
+func _footprint(r: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([_iso(r.position.x, r.position.y), _iso(r.end.x, r.position.y), _iso(r.end.x, r.end.y), _iso(r.position.x, r.end.y)])
+
+
+## Ô trống: bóng mờ của công trình sẽ xây, viền nét đứt quanh nền và bong bóng "+".
 func _draw_marker(r: Rect2, key: String) -> void:
-	# Ô trống: viền nét đứt + bong bóng "+" kèm giá.
-	var ink := Color(INK.r, INK.g, INK.b, 0.75)
-	var pts := [_iso(r.position.x, r.position.y), _iso(r.end.x, r.position.y), _iso(r.end.x, r.end.y), _iso(r.position.x, r.end.y)]
-	draw_colored_polygon(PackedVector2Array(pts), Color(1, 1, 1, 0.22))
+	var pts := _footprint(r)
+	var ink := Color(INK.r, INK.g, INK.b, 0.7)
+	draw_colored_polygon(pts, Color(1, 1, 1, 0.2))
 	for i in 4:
 		draw_dashed_line(pts[i], pts[(i + 1) % 4], ink, _ow() * 0.8, 9.0)
-	var c := _iso(r.get_center().x, r.get_center().y, 24.0 + (0.0 if _reduce_motion else sin(_t * 3.0) * 4.0))
-	draw_circle(c, 17.0 + _ow(), INK)
-	draw_circle(c, 17.0, UIKit.ACCENT)
-	draw_rect(Rect2(c.x - 8, c.y - 2, 16, 4), Color.WHITE)
-	draw_rect(Rect2(c.x - 2, c.y - 8, 4, 16), Color.WHITE)
+	var c := r.get_center()
+	var cw := _iso(c.x, c.y)
+	var tex: Texture2D = _tex_pad_empty if key.begins_with("pad") else null
+	_sprite(_art(key), cw, tex, 0.34)
+	var b := cw + Vector2(0, -52.0 + (0.0 if _reduce_motion else sin(_t * 3.0) * 4.0))
+	draw_circle(b, 18.0 + _ow(), INK)
+	draw_circle(b, 18.0, UIKit.ACCENT)
+	draw_rect(Rect2(b.x - 8, b.y - 2, 16, 4), Color.WHITE)
+	draw_rect(Rect2(b.x - 2, b.y - 8, 4, 16), Color.WHITE)
 
 
-func _draw_pad(c: Vector2, pad: Dictionary, selected: bool) -> void:
-	var gx := c.x - PAD_SIZE * 0.5
-	var gy := c.y - PAD_SIZE * 0.5
+func _draw_pad(r: Rect2, pad: Dictionary, selected: bool) -> void:
+	var pts := _footprint(r)
 	if selected:
 		var pulse := 1.0 if _reduce_motion else 0.5 + 0.5 * sin(_t * 3.2)
-		var e := 0.38
-		var ring := PackedVector2Array([_iso(gx - e, gy - e), _iso(gx + PAD_SIZE + e, gy - e), _iso(gx + PAD_SIZE + e, gy + PAD_SIZE + e), _iso(gx - e, gy + PAD_SIZE + e)])
-		draw_colored_polygon(ring, Color(0.12, 0.66, 0.59, 0.28 + 0.18 * pulse))
+		var ring := _footprint(r.grow(0.4))
+		draw_colored_polygon(ring, Color(UIKit.ACCENT.r, UIKit.ACCENT.g, UIKit.ACCENT.b, 0.24 + 0.2 * pulse))
 		var rl := ring.duplicate()
 		rl.append(ring[0])
 		draw_polyline(rl, UIKit.ACCENT, 4.0)
-	_box(gx, gy, PAD_SIZE, PAD_SIZE, PAD_H, Color.html("#d4d9dc"), Color.html("#8e99a3"), Color.html("#aab4bd"))
-	# Rãnh dẫn lửa.
-	var m := 0.42
-	_flat_tile(gx + m, gy + m, PAD_SIZE - 2.0 * m, PAD_SIZE - 2.0 * m, Color.html("#4a535b"), PAD_H)
-	if pad.busy > 0:
-		var ow := _ow()
-		var q := [_iso(gx + 0.08, gy + 0.08, PAD_H), _iso(gx + PAD_SIZE - 0.08, gy + 0.08, PAD_H), _iso(gx + PAD_SIZE - 0.08, gy + PAD_SIZE - 0.08, PAD_H), _iso(gx + 0.08, gy + PAD_SIZE - 0.08, PAD_H)]
+	if int(pad.busy) > 0:
+		var q := _footprint(r.grow(-0.1))
 		for i in 4:
-			draw_line(q[i], q[(i + 1) % 4], INK, ow)
-			draw_dashed_line(q[i], q[(i + 1) % 4], Color.html("#f6c33b"), ow * 0.8, 8.0)
-	# Tháp phóng ở góc sau-phải của bệ.
-	var th: float = 90.0 + float(pad.lvl) * 34.0
-	var tx := gx + PAD_SIZE - 0.34
-	var ty := gy + 0.04
-	_box(tx, ty, 0.3, 0.3, th, Color.html("#cfd8e1"), Color.html("#7c8ea1"), Color.html("#9bacbd"), PAD_H)
-	var z := PAD_H + 6.0
-	while z < PAD_H + th - 10.0:
-		draw_line(_iso(tx, ty + 0.3, z), _iso(tx + 0.3, ty + 0.3, z + 14.0), INK, _ow() * 0.55)
-		draw_line(_iso(tx + 0.3, ty + 0.3, z), _iso(tx + 0.3, ty, z + 14.0), INK, _ow() * 0.55)
-		z += 18.0
-	# Cần giàn nối ra thân tàu.
-	var arm_a := _iso(tx, ty + 0.15, PAD_H + th * 0.72)
-	var arm_b := _iso(c.x + 0.1, c.y - 0.1, PAD_H + th * 0.72)
-	draw_line(arm_a, arm_b, INK, _ow() + 3.0)
-	draw_line(arm_a, arm_b, Color.html("#b9c8d6"), 3.0)
-	var blink := (int(_t / 0.6) % 2 == 1) and not _reduce_motion
-	var tt := _iso(tx + 0.15, ty + 0.15, PAD_H + th + 4.0)
-	draw_circle(tt, 4.5 + _ow() * 0.5, INK)
-	draw_circle(tt, 3.5, Color.html("#ff5a4a") if blink else Color.html("#a8483f"))
+			draw_line(q[i], q[(i + 1) % 4], INK, _ow())
+			draw_dashed_line(q[i], q[(i + 1) % 4], Color.html("#f6c33b"), _ow() * 0.8, 8.0)
+	var c := r.get_center()
+	_sprite(_art("pad1"), _iso(c.x, c.y), _tex_pad_empty)
+	_pips(_front(r) + Vector2(0, 16), int(pad.lvl))
+
+
+## Chân tên lửa khi đứng trên bệ `r` (điểm đáy giữa của ảnh tên lửa quy về toạ độ thế giới).
+func _rocket_base(r: Rect2) -> Vector2:
+	var art := _art("pad1")
+	var c := r.get_center()
+	return _iso(c.x, c.y) + (ROCKET_PIVOT - art.anchor) * art.art_scale
 
 
 # ---------- tên lửa ----------
 
+## Tên lửa bằng sprite (ảnh tách từ bệ phóng), quay quanh chân `pos`. `flame` > 0 thì vẽ lửa phun dưới chân.
+## Ba loại tàu dùng chung một ảnh, khác nhau ở kích thước (ROCKET_SCALE).
 func _draw_rocket_at(pos: Vector2, type: String, sc: float, flame: float, ang: float) -> void:
-	var R: Dictionary = GameData.ROCKETS[type]
-	var h: float = R.h * sc * ROCKET_K
-	var w: float = R.w * sc * ROCKET_K
-	var band := Color.html(R.band)
-	var body := Color.html("#fbf7ea")
-	var ow := _ow()
-	_xf(pos, ang)
+	var k: float = _art("pad1").art_scale * float(ROCKET_SCALE.get(type, 1.0)) * sc
+	_xf(pos, ang, Vector2(k, k))
 	if flame > 0.0:
-		var fl := (40.0 + randf() * 22.0) * flame * sc * (w / 22.0)
-		draw_colored_polygon(PackedVector2Array([Vector2(-w * 0.46, 0), Vector2(w * 0.46, 0), Vector2(0, fl)]), Color.html("#ff8a3d"))
-		draw_colored_polygon(PackedVector2Array([Vector2(-w * 0.26, 0), Vector2(w * 0.26, 0), Vector2(0, fl * 0.66)]), Color.html("#ffe08a"))
-	if type == "condor":
-		var bc := Color.html("#d9dfe6")
-		for sx in [-1.0, 1.0]:
-			var bx: float = sx * (w * 0.5 + 6.0 * sc)
-			_poly([Vector2(bx - 6.0 * sc, 0), Vector2(bx + 6.0 * sc, 0), Vector2(bx + 6.0 * sc, -h * 0.5), Vector2(bx, -h * 0.62), Vector2(bx - 6.0 * sc, -h * 0.5)], bc)
-	# Cánh đuôi
-	for sx in [-1.0, 1.0]:
-		_poly([Vector2(sx * w * 0.5, 0), Vector2(sx * (w * 0.5 + 11.0 * sc), 4.0 * sc), Vector2(sx * w * 0.5, -h * 0.3)], band)
-	# Thân + mũi
-	var pts := PackedVector2Array([Vector2(-w * 0.5, 0), Vector2(-w * 0.5, -h * 0.82)])
-	for v in _curve(Vector2(-w * 0.5, -h * 0.82), Vector2(0, -h * 1.22), Vector2(w * 0.5, -h * 0.82), 10):
-		pts.append(v)
-	pts.append(Vector2(w * 0.5, 0))
-	_poly(pts, body)
-	# Nửa phải tối hơn (hai tông phẳng).
-	draw_colored_polygon(PackedVector2Array([Vector2(w * 0.14, -h * 0.02), Vector2(w * 0.46, -h * 0.02), Vector2(w * 0.46, -h * 0.8), Vector2(w * 0.14, -h * 0.9)]), Color(0.78, 0.74, 0.62, 0.55))
-	# Đai màu + cửa sổ
-	draw_rect(Rect2(-w * 0.5 + ow * 0.4, -h * 0.5, w - ow * 0.8, h * 0.1), band)
-	draw_line(Vector2(-w * 0.5, -h * 0.5), Vector2(w * 0.5, -h * 0.5), INK, ow * 0.6)
-	draw_line(Vector2(-w * 0.5, -h * 0.4), Vector2(w * 0.5, -h * 0.4), INK, ow * 0.6)
-	draw_circle(Vector2(0, -h * 0.68), maxf(4.0, w * 0.17) + ow * 0.5, INK)
-	draw_circle(Vector2(0, -h * 0.68), maxf(4.0, w * 0.17), Color.html("#7fd6ff"))
-	draw_circle(Vector2(-w * 0.04, -h * 0.7), maxf(1.5, w * 0.06), Color(1, 1, 1, 0.8))
+		var fl := (118.0 + randf() * 68.0) * flame
+		# Ba tia lửa: giữa to, hai bên (tên lửa đẩy) ngắn hơn.
+		for fx in [-80.0, 0.0, 80.0]:
+			var mid: bool = fx == 0.0
+			var fw := 30.0 if mid else 19.0
+			var f := fl if mid else fl * 0.7
+			draw_colored_polygon(PackedVector2Array([Vector2(fx - fw, -12), Vector2(fx + fw, -12), Vector2(fx, f)]), Color.html("#ff8a3d"))
+			draw_colored_polygon(PackedVector2Array([Vector2(fx - fw * 0.55, -12), Vector2(fx + fw * 0.55, -12), Vector2(fx, f * 0.66)]), Color.html("#ffe08a"))
+	draw_texture_rect(_tex_rocket, Rect2(-ROCKET_PIVOT, _tex_rocket.get_size()), false)
 	_xf()
 
 
 func _draw_flight(n: int, rise: float, rx: float, ang: float, rsc: float) -> void:
-	var c: Vector2 = PAD_SLOTS[mini(int(desc.pad_index), PAD_SLOTS.size() - 1)]
-	var base := _iso(c.x, c.y, PAD_H)
+	var base := _rocket_base(_pad_slot(int(desc.pad_index)))
 	_xf()
 	if _p < 0.4 and _boom_t < 0.0 and _stage != "count":
 		for i in 2:
@@ -1031,11 +887,10 @@ func _draw_labels() -> void:
 	var st: int = int(s.land.stage)
 	for i in s.pads.size():
 		var pad: Dictionary = s.pads[i]
-		var c: Vector2 = PAD_SLOTS[i]
 		var txt := "Bệ %s · cấp %d" % [pad.name, pad.lvl]
 		if pad.busy > 0:
 			txt += " · bận %dn" % pad.busy
-		_chip(_s(_iso(c.x + 0.5, c.y + 0.5, 0.0)) + Vector2(0, 30), txt)
+		_chip(_s(_front(_pad_slot(i))) + Vector2(0, 16.0 * _sc + 24.0), txt)
 	# Nhãn cải tạo đất (luôn hiện khi còn lô để cải tạo).
 	if st < 2:
 		var L: Dictionary = GameData.LAND[st + 1]
@@ -1045,7 +900,7 @@ func _draw_labels() -> void:
 		else:
 			var blk: String = Game.reclaim_blocked()
 			var cr := _eff
-			_chip(_s(_iso(cr.end.x + 0.35, cr.end.y + 0.35, 0.0)) + Vector2(0, 34), "Mở rộng %s" % L.short, UIKit.BAD if blk != "" else UIKit.INK)
+			_chip(_s(_iso(cr.end.x + 0.9, cr.get_center().y, 0.0)) + Vector2(0, 34), "Mở rộng %s" % L.short, UIKit.BAD if blk != "" else UIKit.INK)
 	# Công trình / ô trống: không dán nhãn lên cảnh, chạm vào sẽ hiện menu nổi (tên, cấp, giá).
 
 

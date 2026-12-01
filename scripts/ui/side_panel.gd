@@ -29,6 +29,13 @@ func refresh() -> void:
 	var rs := UIKit.btn("Chơi lại từ đầu", "Ghost", Game.restart)
 	rs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	add_child(rs)
+	if OS.is_debug_build():
+		var dbg := CheckButton.new()
+		dbg.text = "Debug: tiền vô hạn, mở khoá xây"
+		dbg.button_pressed = Game.cheat
+		dbg.tooltip_text = "Chỉ có ở bản debug. Bật: tiền luôn $99M, bỏ chặn đất và uy tín, cải tạo đất xong ngay."
+		dbg.toggled.connect(Game.set_cheat)
+		add_child(dbg)
 
 
 # ---------------- Đội tàu ----------------
@@ -165,7 +172,7 @@ func _grow(box: VBoxContainer) -> void:
 	sb.add_child(UIKit.lbl("Mua tàu", "H3"))
 	for k in GameData.ROCKETS:
 		var R: Dictionary = GameData.ROCKETS[k]
-		var lock: bool = s.rep < R.rep
+		var lock: bool = Game.rocket_locked(R)
 		var row2 := UIKit.hbox(8)
 		row2.add_child(UIKit.lbl("%s  %s t · %s · bệ %d" % [R.name, str(R.payload), GameData.ORB[R.reach].label, R.pad_lvl], "Mono", true))
 		var label: String = ("Cần uy tín %d" % R.rep) if lock else ("Mua " + Game.fmt(R.price))
@@ -174,7 +181,7 @@ func _grow(box: VBoxContainer) -> void:
 	box.add_child(shop[0])
 
 
-## Thẻ Đất: mô tả hòn đảo đá, giai đoạn hiện tại, tiến độ và nút cải tạo lô kế tiếp.
+## Thẻ Đất: mô tả khu phố cũ, giai đoạn hiện tại, tiến độ và nút cải tạo lô kế tiếp.
 func _land_card(box: VBoxContainer) -> void:
 	var land: Dictionary = Game.s.land
 	var st: int = int(land.stage)
@@ -186,7 +193,7 @@ func _land_card(box: VBoxContainer) -> void:
 	head.add_child(UIKit.spacer())
 	head.add_child(UIKit.pill(cur.short, UIKit.ACCENT))
 	cb.add_child(head)
-	cb.add_child(UIKit.lbl("Hòn đảo nhiều vách đá, chỉ có một khoảng đất cỏ nhỏ ở giữa. Phải dọn đá, mở rộng từng lô mới có chỗ xây cảng vũ trụ.", "Muted", true))
+	cb.add_child(UIKit.lbl("Khu phố cũ bỏ hoang, chỉ có một mảnh đất nhỏ ở giữa đã san phẳng. Phải phá dỡ nhà cũ, mở rộng từng lô mới có chỗ xây cảng vũ trụ.", "Muted", true))
 	cb.add_child(UIKit.lbl("Hiện tại: " + String(cur.fx), "", true))
 	if int(land.left) > 0:
 		var L: Dictionary = GameData.LAND[int(land.target)]

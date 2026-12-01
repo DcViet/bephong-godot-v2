@@ -1,0 +1,1396 @@
+{
+	"Actors": [
+		{
+			"Building": "control_tower",
+			"Facing": 0,
+			"Id": "Actor0",
+			"Key": "ctrl",
+			"Location": [
+				22.0,
+				22.0
+			],
+			"Owner": "Player",
+			"Size": [
+				2.0,
+				2.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "launch_pad",
+			"Facing": 0,
+			"Id": "Actor1",
+			"Key": "pad1",
+			"Location": [
+				25.0,
+				25.0
+			],
+			"Owner": "Player",
+			"Size": [
+				3.0,
+				3.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "launch_pad",
+			"Facing": 0,
+			"Id": "Actor2",
+			"Key": "pad2",
+			"Location": [
+				25.0,
+				20.0
+			],
+			"Owner": "Player",
+			"Size": [
+				3.0,
+				3.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "launch_pad",
+			"Facing": 0,
+			"Id": "Actor3",
+			"Key": "pad3",
+			"Location": [
+				20.0,
+				25.0
+			],
+			"Owner": "Player",
+			"Size": [
+				3.0,
+				3.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "workshop",
+			"Facing": 0,
+			"Id": "Actor4",
+			"Key": "shop",
+			"Location": [
+				20.0,
+				20.0
+			],
+			"Owner": "Player",
+			"Size": [
+				3.0,
+				2.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "hangar",
+			"Facing": 0,
+			"Id": "Actor5",
+			"Key": "asm",
+			"Location": [
+				28.0,
+				23.0
+			],
+			"Owner": "Player",
+			"Size": [
+				3.0,
+				3.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "communications_center",
+			"Facing": 0,
+			"Id": "Actor6",
+			"Key": "wx",
+			"Location": [
+				28.0,
+				20.0
+			],
+			"Owner": "Player",
+			"Size": [
+				2.0,
+				2.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "fuel_depot",
+			"Facing": 0,
+			"Id": "Actor7",
+			"Key": "fuel",
+			"Location": [
+				24.0,
+				28.0
+			],
+			"Owner": "Player",
+			"Size": [
+				3.0,
+				2.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor8",
+			"Location": [
+				17.5,
+				18.5
+			],
+			"Owner": "Neutral",
+			"Scale": 0.98,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor9",
+			"Location": [
+				32.5,
+				18.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.02,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor10",
+			"Location": [
+				18.5,
+				17.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.06,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor11",
+			"Location": [
+				18.5,
+				32.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.11,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor12",
+			"Location": [
+				17.5,
+				20.5
+			],
+			"Owner": "Neutral",
+			"Scale": 0.92,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor13",
+			"Location": [
+				32.5,
+				20.5
+			],
+			"Owner": "Neutral",
+			"Scale": 0.91,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor14",
+			"Location": [
+				20.5,
+				17.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.08,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor15",
+			"Location": [
+				20.5,
+				32.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.11,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor16",
+			"Location": [
+				17.5,
+				22.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.12,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor17",
+			"Location": [
+				32.5,
+				22.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.14,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor18",
+			"Location": [
+				22.5,
+				17.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.04,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor19",
+			"Location": [
+				22.5,
+				32.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.13,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor20",
+			"Location": [
+				17.5,
+				24.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.08,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor21",
+			"Location": [
+				32.5,
+				24.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.14,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor22",
+			"Location": [
+				24.5,
+				17.5
+			],
+			"Owner": "Neutral",
+			"Scale": 0.95,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor23",
+			"Location": [
+				24.5,
+				32.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.04,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor24",
+			"Location": [
+				17.5,
+				26.5
+			],
+			"Owner": "Neutral",
+			"Scale": 0.97,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor25",
+			"Location": [
+				32.5,
+				26.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.13,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor26",
+			"Location": [
+				26.5,
+				17.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.13,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor27",
+			"Location": [
+				26.5,
+				32.5
+			],
+			"Owner": "Neutral",
+			"Scale": 0.92,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor28",
+			"Location": [
+				17.5,
+				28.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.01,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor29",
+			"Location": [
+				32.5,
+				28.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.14,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor30",
+			"Location": [
+				28.5,
+				17.5
+			],
+			"Owner": "Neutral",
+			"Scale": 0.91,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor31",
+			"Location": [
+				28.5,
+				32.5
+			],
+			"Owner": "Neutral",
+			"Scale": 0.9,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor32",
+			"Location": [
+				17.5,
+				30.5
+			],
+			"Owner": "Neutral",
+			"Scale": 0.93,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor33",
+			"Location": [
+				32.5,
+				30.5
+			],
+			"Owner": "Neutral",
+			"Scale": 0.94,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor34",
+			"Location": [
+				30.5,
+				17.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.12,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor35",
+			"Location": [
+				30.5,
+				32.5
+			],
+			"Owner": "Neutral",
+			"Scale": 1.1,
+			"Type": "tree"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor36",
+			"Location": [
+				17.35,
+				17.35
+			],
+			"Owner": "Neutral",
+			"Type": "lamp",
+			"Variant": 0
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor37",
+			"Location": [
+				32.65,
+				17.35
+			],
+			"Owner": "Neutral",
+			"Type": "lamp",
+			"Variant": 1
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor38",
+			"Location": [
+				17.35,
+				32.65
+			],
+			"Owner": "Neutral",
+			"Type": "lamp",
+			"Variant": 0
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor39",
+			"Location": [
+				32.65,
+				32.65
+			],
+			"Owner": "Neutral",
+			"Type": "lamp",
+			"Variant": 1
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor40",
+			"Location": [
+				25.0,
+				17.35
+			],
+			"Owner": "Neutral",
+			"Type": "lamp",
+			"Variant": 1
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor41",
+			"Location": [
+				25.0,
+				32.65
+			],
+			"Owner": "Neutral",
+			"Type": "lamp",
+			"Variant": 1
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor42",
+			"Location": [
+				17.35,
+				25.0
+			],
+			"Owner": "Neutral",
+			"Type": "lamp",
+			"Variant": 0
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor43",
+			"Location": [
+				32.65,
+				25.0
+			],
+			"Owner": "Neutral",
+			"Type": "lamp",
+			"Variant": 1
+		},
+		{
+			"Color": "4aae77",
+			"Facing": 256,
+			"Id": "Actor44",
+			"Location": [
+				16.3,
+				20.0
+			],
+			"Owner": "Neutral",
+			"Type": "car"
+		},
+		{
+			"Color": "e0584a",
+			"Facing": 256,
+			"Id": "Actor45",
+			"Location": [
+				16.3,
+				26.5
+			],
+			"Owner": "Neutral",
+			"Type": "car"
+		},
+		{
+			"Color": "f1f1ee",
+			"Facing": 256,
+			"Id": "Actor46",
+			"Location": [
+				16.3,
+				30.0
+			],
+			"Owner": "Neutral",
+			"Type": "car"
+		},
+		{
+			"Color": "4aae77",
+			"Facing": 256,
+			"Id": "Actor47",
+			"Location": [
+				33.2,
+				21.5
+			],
+			"Owner": "Neutral",
+			"Type": "car"
+		},
+		{
+			"Color": "4a86d8",
+			"Facing": 256,
+			"Id": "Actor48",
+			"Location": [
+				33.2,
+				28.0
+			],
+			"Owner": "Neutral",
+			"Type": "car"
+		},
+		{
+			"Color": "ecc84a",
+			"Facing": 0,
+			"Id": "Actor49",
+			"Location": [
+				21.0,
+				16.3
+			],
+			"Owner": "Neutral",
+			"Type": "car"
+		},
+		{
+			"Color": "4aae77",
+			"Facing": 0,
+			"Id": "Actor50",
+			"Location": [
+				28.0,
+				16.3
+			],
+			"Owner": "Neutral",
+			"Type": "car"
+		},
+		{
+			"Color": "4aae77",
+			"Facing": 0,
+			"Id": "Actor51",
+			"Location": [
+				23.0,
+				33.2
+			],
+			"Owner": "Neutral",
+			"Type": "car"
+		},
+		{
+			"Color": "4a86d8",
+			"Facing": 0,
+			"Id": "Actor52",
+			"Location": [
+				29.5,
+				33.2
+			],
+			"Owner": "Neutral",
+			"Type": "car"
+		},
+		{
+			"Color": "9a8a62",
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor53",
+			"Location": [
+				19.15,
+				26.38
+			],
+			"Owner": "Neutral",
+			"Type": "wreck"
+		},
+		{
+			"Color": "a6adb4",
+			"Debris": true,
+			"Facing": 0,
+			"Height": 51.0,
+			"Id": "Actor54",
+			"Location": [
+				23.9,
+				25.51
+			],
+			"Owner": "Neutral",
+			"Size": [
+				2.0,
+				2.0
+			],
+			"Type": "shed"
+		},
+		{
+			"Color": "8a8f96",
+			"Debris": true,
+			"Facing": 256,
+			"Id": "Actor55",
+			"Location": [
+				18.75,
+				22.74
+			],
+			"Owner": "Neutral",
+			"Type": "wreck"
+		},
+		{
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor56",
+			"Location": [
+				29.41,
+				28.87
+			],
+			"Owner": "Neutral",
+			"Scale": 0.88,
+			"Type": "tree"
+		},
+		{
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor57",
+			"Location": [
+				22.68,
+				29.58
+			],
+			"Owner": "Neutral",
+			"Scale": 1.14,
+			"Type": "tree"
+		},
+		{
+			"Color": "a8694a",
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor58",
+			"Location": [
+				18.36,
+				20.93
+			],
+			"Owner": "Neutral",
+			"Type": "wreck"
+		},
+		{
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor59",
+			"Location": [
+				18.7,
+				28.97
+			],
+			"Owner": "Neutral",
+			"Type": "barrier",
+			"Variant": 0
+		},
+		{
+			"Color": "a6adb4",
+			"Debris": true,
+			"Facing": 0,
+			"Height": 50.0,
+			"Id": "Actor60",
+			"Location": [
+				20.96,
+				18.82
+			],
+			"Owner": "Neutral",
+			"Size": [
+				2.0,
+				2.0
+			],
+			"Type": "shed"
+		},
+		{
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor61",
+			"Location": [
+				25.93,
+				23.86
+			],
+			"Owner": "Neutral",
+			"Type": "barrier",
+			"Variant": 2
+		},
+		{
+			"Color": "9a8a62",
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor62",
+			"Location": [
+				28.01,
+				18.97
+			],
+			"Owner": "Neutral",
+			"Type": "wreck"
+		},
+		{
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor63",
+			"Location": [
+				20.51,
+				23.96
+			],
+			"Owner": "Neutral",
+			"Scale": 0.96,
+			"Type": "tree"
+		},
+		{
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor64",
+			"Location": [
+				23.88,
+				19.61
+			],
+			"Owner": "Neutral",
+			"Scale": 0.93,
+			"Type": "tree"
+		},
+		{
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor65",
+			"Location": [
+				20.96,
+				29.07
+			],
+			"Owner": "Neutral",
+			"Scale": 0.91,
+			"Type": "tree"
+		},
+		{
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor66",
+			"Location": [
+				18.86,
+				24.67
+			],
+			"Owner": "Neutral",
+			"Type": "barrier",
+			"Variant": 1
+		},
+		{
+			"Color": "9a8a62",
+			"Debris": true,
+			"Facing": 256,
+			"Id": "Actor67",
+			"Location": [
+				29.55,
+				26.99
+			],
+			"Owner": "Neutral",
+			"Type": "wreck"
+		},
+		{
+			"Color": "b9b4a4",
+			"Debris": true,
+			"Facing": 0,
+			"Height": 49.0,
+			"Id": "Actor68",
+			"Location": [
+				25.6,
+				18.51
+			],
+			"Owner": "Neutral",
+			"Size": [
+				2.0,
+				2.0
+			],
+			"Type": "shed"
+		},
+		{
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor69",
+			"Location": [
+				18.81,
+				18.8
+			],
+			"Owner": "Neutral",
+			"Scale": 1.14,
+			"Type": "tree"
+		},
+		{
+			"Color": "8a8f96",
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor70",
+			"Location": [
+				22.83,
+				18.24
+			],
+			"Owner": "Neutral",
+			"Type": "wreck"
+		},
+		{
+			"Debris": true,
+			"Facing": 0,
+			"Id": "Actor71",
+			"Location": [
+				27.8,
+				29.41
+			],
+			"Owner": "Neutral",
+			"Scale": 1.08,
+			"Type": "tree"
+		},
+		{
+			"Color": "a9b6c4",
+			"Facing": 0,
+			"Height": 116.0,
+			"Id": "Actor72",
+			"Location": [
+				1.67,
+				2.29
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.66,
+				4.42
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "b9c8d8",
+			"Facing": 0,
+			"Height": 183.0,
+			"Id": "Actor73",
+			"Location": [
+				2.23,
+				8.95
+			],
+			"Owner": "Neutral",
+			"Size": [
+				4.54,
+				5.1
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "e3d9c2",
+			"Facing": 0,
+			"Height": 149.0,
+			"Id": "Actor74",
+			"Location": [
+				8.78,
+				1.91
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.44,
+				5.18
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "a9cde0",
+			"Facing": 0,
+			"Height": 138.0,
+			"Id": "Actor75",
+			"Location": [
+				8.85,
+				8.52
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.3,
+				5.97
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "b9c8d8",
+			"Facing": 0,
+			"Height": 62.0,
+			"Id": "Actor76",
+			"Location": [
+				1.96,
+				18.67
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.07,
+				5.65
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "b9c8d8",
+			"Facing": 0,
+			"Height": 135.0,
+			"Id": "Actor77",
+			"Location": [
+				1.75,
+				26.27
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.5,
+				4.46
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "a9b6c4",
+			"Facing": 0,
+			"Height": 166.0,
+			"Id": "Actor78",
+			"Location": [
+				8.82,
+				18.75
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.36,
+				5.5
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "e3d9c2",
+			"Facing": 0,
+			"Height": 164.0,
+			"Id": "Actor79",
+			"Location": [
+				8.93,
+				25.99
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.15,
+				5.02
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "ecdcae",
+			"Facing": 0,
+			"Height": 90.0,
+			"Id": "Actor80",
+			"Location": [
+				1.6,
+				35.93
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.79,
+				5.13
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "a9cde0",
+			"Facing": 0,
+			"Height": 53.0,
+			"Id": "Actor81",
+			"Location": [
+				2.2,
+				43.1
+			],
+			"Owner": "Neutral",
+			"Size": [
+				4.6,
+				4.8
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "e3d9c2",
+			"Facing": 0,
+			"Height": 65.0,
+			"Id": "Actor82",
+			"Location": [
+				8.74,
+				36.02
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.51,
+				4.96
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "e3d9c2",
+			"Facing": 0,
+			"Height": 33.0,
+			"Id": "Actor83",
+			"Location": [
+				9.21,
+				43.26
+			],
+			"Owner": "Neutral",
+			"Size": [
+				4.58,
+				4.48
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "ecdcae",
+			"Facing": 0,
+			"Height": 129.0,
+			"Id": "Actor84",
+			"Location": [
+				18.85,
+				1.88
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.31,
+				5.24
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "e3d9c2",
+			"Facing": 0,
+			"Height": 199.0,
+			"Id": "Actor85",
+			"Location": [
+				19.29,
+				8.98
+			],
+			"Owner": "Neutral",
+			"Size": [
+				4.42,
+				5.04
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "a9cde0",
+			"Facing": 0,
+			"Height": 122.0,
+			"Id": "Actor86",
+			"Location": [
+				25.79,
+				2.02
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.42,
+				4.96
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "a9cde0",
+			"Facing": 0,
+			"Height": 120.0,
+			"Id": "Actor87",
+			"Location": [
+				26.2,
+				8.62
+			],
+			"Owner": "Neutral",
+			"Size": [
+				4.6,
+				5.76
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "ecdcae",
+			"Facing": 0,
+			"Height": 94.0,
+			"Id": "Actor88",
+			"Location": [
+				18.82,
+				35.65
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.37,
+				5.7
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "d9a58a",
+			"Facing": 0,
+			"Height": 55.0,
+			"Id": "Actor89",
+			"Location": [
+				19.0,
+				43.2
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.01,
+				4.6
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "a9b6c4",
+			"Facing": 0,
+			"Height": 82.0,
+			"Id": "Actor90",
+			"Location": [
+				26.01,
+				35.55
+			],
+			"Owner": "Neutral",
+			"Size": [
+				4.97,
+				5.9
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "e3d9c2",
+			"Facing": 0,
+			"Height": 61.0,
+			"Id": "Actor91",
+			"Location": [
+				25.86,
+				42.84
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.28,
+				5.32
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "d9a58a",
+			"Facing": 0,
+			"Height": 81.0,
+			"Id": "Actor92",
+			"Location": [
+				36.28,
+				2.24
+			],
+			"Owner": "Neutral",
+			"Size": [
+				4.43,
+				4.51
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "d9a58a",
+			"Facing": 0,
+			"Height": 85.0,
+			"Id": "Actor93",
+			"Location": [
+				35.5,
+				8.52
+			],
+			"Owner": "Neutral",
+			"Size": [
+				6.0,
+				5.97
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "a9cde0",
+			"Facing": 0,
+			"Height": 57.0,
+			"Id": "Actor94",
+			"Location": [
+				42.5,
+				1.91
+			],
+			"Owner": "Neutral",
+			"Size": [
+				6.0,
+				5.17
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "a9cde0",
+			"Facing": 0,
+			"Height": 99.0,
+			"Id": "Actor95",
+			"Location": [
+				42.63,
+				8.89
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.74,
+				5.22
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "b9c8d8",
+			"Facing": 0,
+			"Height": 78.0,
+			"Id": "Actor96",
+			"Location": [
+				36.24,
+				18.89
+			],
+			"Owner": "Neutral",
+			"Size": [
+				4.51,
+				5.22
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "a9b6c4",
+			"Facing": 0,
+			"Height": 40.0,
+			"Id": "Actor97",
+			"Location": [
+				35.56,
+				26.05
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.88,
+				4.91
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "a9cde0",
+			"Facing": 0,
+			"Height": 37.0,
+			"Id": "Actor98",
+			"Location": [
+				42.88,
+				18.95
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.23,
+				5.11
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "a9b6c4",
+			"Facing": 0,
+			"Height": 41.0,
+			"Id": "Actor99",
+			"Location": [
+				43.23,
+				25.82
+			],
+			"Owner": "Neutral",
+			"Size": [
+				4.54,
+				5.36
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "ecdcae",
+			"Facing": 0,
+			"Height": 37.0,
+			"Id": "Actor100",
+			"Location": [
+				36.14,
+				35.88
+			],
+			"Owner": "Neutral",
+			"Size": [
+				4.73,
+				5.25
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "b9c8d8",
+			"Facing": 0,
+			"Height": 76.0,
+			"Id": "Actor101",
+			"Location": [
+				35.96,
+				43.17
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.08,
+				4.66
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "b9c8d8",
+			"Facing": 0,
+			"Height": 78.0,
+			"Id": "Actor102",
+			"Location": [
+				42.87,
+				35.57
+			],
+			"Owner": "Neutral",
+			"Size": [
+				5.26,
+				5.86
+			],
+			"Type": "cbuilding"
+		},
+		{
+			"Color": "b9c8d8",
+			"Facing": 0,
+			"Height": 78.0,
+			"Id": "Actor103",
+			"Location": [
+				43.25,
+				42.6
+			],
+			"Owner": "Neutral",
+			"Size": [
+				4.5,
+				5.81
+			],
+			"Type": "cbuilding"
+		}
+	],
+	"Author": "Bệ Phóng",
+	"Bounds": [
+		11,
+		11,
+		28,
+		28
+	],
+	"MapFormat": 1,
+	"MapSize": [
+		50,
+		50
+	],
+	"Tileset": "URBAN",
+	"Title": "Khu phố cũ"
+}

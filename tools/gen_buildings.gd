@@ -54,11 +54,24 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute("res://data/building_art")
 	DirAccess.make_dir_recursive_absolute("res://data/buildings")
 	DirAccess.make_dir_recursive_absolute(SCENE_DIR)
+	_load_meta()
 	_write_base_scene()
 	for row in ROWS:
 		_write_row(row)
 	print("Đã sinh %d công trình." % ROWS.size())
 	quit()
+
+
+## Tỉ lệ + mốc đặt chính xác do tools/render_buildings.gd ghi; công trình nào có trong đó thì bỏ qua phép đoán theo alpha.
+var _meta: Dictionary = {}
+
+
+func _load_meta() -> void:
+	var f := FileAccess.open(ART_DIR + "render_meta.json", FileAccess.READ)
+	if f != null:
+		var parsed = JSON.parse_string(f.get_as_text())
+		if parsed is Dictionary:
+			_meta = parsed
 
 
 func _write_row(r: Array) -> void:
@@ -80,6 +93,10 @@ func _write_row(r: Array) -> void:
 	art.art_scale = s
 	# Đáy ảnh = đỉnh nền gần camera; tâm nền cao hơn đó nửa chiều cao hình thoi (tính theo px ảnh gốc).
 	art.anchor = Vector2(float(tex.get_width()) * 0.5, ground_y - IsoGrid.front_offset(fp) / s)
+	if _meta.has(id):
+		var m: Dictionary = _meta[id]
+		art.art_scale = float(m.scale)
+		art.anchor = Vector2(float(m.anchor[0]), float(m.anchor[1]))
 	ResourceSaver.save(art, "res://data/building_art/%s.tres" % id)
 	art = load("res://data/building_art/%s.tres" % id) as BuildingArt
 

@@ -1,0 +1,35 @@
+{
+	"General": {
+		"Name": "Urban (Kenney Isometric City, CC0)",
+		"Id": "URBAN",
+		"TileDir": "res://assets/kenney/isometric_city/tiles/",
+		"PropDir": "res://assets/kenney/isometric_city/details/",
+		"TileSize": [132, 101],
+		"TopVertex": [65.5, 1.0],
+		"FaceSize": [131.0, 64.0],
+		"Cleared": [5, 6]
+	},
+	"Terrain": {
+		"Road": {"Color": "4b5058", "Curb": false},
+		"Concrete": {"Color": "d6cfb8", "Curb": false},
+		"Grass": {"Color": "8db23f", "Curb": false},
+		"Slab": {"Color": "e3dcc6", "Curb": false}
+	},
+	"Templates": {
+		"0": {"Name": "road_x", "Terrain": "Road", "Image": "cityTiles_073.png"},
+		"1": {"Name": "road_y", "Terrain": "Road", "Image": "cityTiles_081.png"},
+		"2": {"Name": "intersection", "Terrain": "Road", "Image": "cityTiles_089.png"},
+		"3": {"Name": "crosswalk_x", "Terrain": "Road", "Image": "cityTiles_064.png"},
+		"4": {"Name": "crosswalk_y", "Terrain": "Road", "Image": "cityTiles_042.png"},
+		"5": {"Name": "concrete", "Terrain": "Concrete", "Image": "cityTiles_066.png"},
+		"6": {"Name": "concrete_b", "Terrain": "Concrete", "Image": "cityTiles_074.png"},
+		"7": {"Name": "grass", "Terrain": "Grass"}
+	},
+	"Props": {
+		"tree": {"Images": ["cityDetails_010.png"], "Anchors": [[15.5, 43.0]], "Scale": 2.0},
+		"lamp": {"Images": ["cityDetails_000.png", "cityDetails_007.png"], "Anchors": [[3.0, 35.0], [19.0, 35.0]], "Scale": 1.7},
+		"barrier": {"Images": ["cityDetails_002.png", "cityDetails_003.png", "cityDetails_001.png", "cityDetails_004.png"], "Anchors": [[16.0, 24.0], [16.0, 24.0], [16.0, 24.0], [16.0, 24.0]], "Scale": 1.5},
+		"wall_x": {"Images": ["cityDetails_008.png"], "Anchors": [[66.0, 61.0]], "Scale": 1.0},
+		"wall_y": {"Images": ["cityDetails_009.png"], "Anchors": [[4.0, 62.0]], "Scale": 1.0}
+	}
+}

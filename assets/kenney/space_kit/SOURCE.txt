@@ -1,0 +1,4 @@
+Space Kit — Kenney (www.kenney.nl)
+Licence: CC0 1.0
+Obtained from https://opengameart.org/content/space-kit (space-kit-1.0.zip).
+Only the OBJ models this game renders into building sprites (tools/render_buildings.gd) are copied.

@@ -6,5 +6,5 @@
 [resource]
 script = ExtResource("1_ar5wb")
 texture = ExtResource("2_jfvgt")
-art_scale = 0.7688022284122563
-anchor = Vector2(179.5, 168.95653)
+art_scale = 0.49987
+anchor = Vector2(234, 238.52126)

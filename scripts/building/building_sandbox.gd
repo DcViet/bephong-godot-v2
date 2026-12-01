@@ -10,6 +10,8 @@ const FAST := 8.0
 var controller: BuildController
 var camera: Camera2D
 var wallet := START_MONEY
+## Tiền vô hạn: mặc định bật ở bản debug (công tắc ở góc trái trên).
+var infinite_money := OS.is_debug_build()
 
 var _ground: Node2D
 var _money_lbl: Label
@@ -68,6 +70,8 @@ func _place(id: StringName, cell: Vector2i, ready_now: bool) -> void:
 
 
 func _pay(amount: int) -> bool:
+	if infinite_money:
+		return true
 	if wallet < amount:
 		return false
 	wallet -= amount
@@ -121,6 +125,11 @@ func _build_ui() -> void:
 	tv.add_child(hint)
 	var row := UIKit.hbox(6)
 	tv.add_child(row)
+	var inf := CheckButton.new()
+	inf.text = "Tiền vô hạn"
+	inf.button_pressed = infinite_money
+	inf.toggled.connect(func(on: bool) -> void: infinite_money = on)
+	tv.add_child(inf)
 	var fast := CheckButton.new()
 	fast.text = "Tua nhanh"
 	fast.toggled.connect(func(on: bool) -> void: controller.time_scale = FAST if on else 1.0)
@@ -219,7 +228,7 @@ func _refresh_panel() -> void:
 	var cost := b.upgrade_cost()
 	_btn_upgrade.visible = d.max_level > 1
 	_btn_upgrade.text = "Nâng cấp (U) $%dk" % cost if cost >= 0 else ("Đã tối đa" if b.level >= d.max_level else "Nâng cấp (U)")
-	_btn_upgrade.disabled = cost < 0 or wallet < cost
+	_btn_upgrade.disabled = cost < 0 or (not infinite_money and wallet < cost)
 	_btn_rotate.visible = d.rotatable
 	_btn_rotate.disabled = b.state != BuildingBase.State.READY
 	_btn_finish.visible = b.is_busy()
@@ -227,7 +236,7 @@ func _refresh_panel() -> void:
 
 
 func _process(delta: float) -> void:
-	_money_lbl.text = "Tiền: $%dk" % wallet
+	_money_lbl.text = "Tiền: vô hạn (debug)" if infinite_money else "Tiền: $%dk" % wallet
 	if _toast_t > 0.0:
 		_toast_t -= delta
 		if _toast_t <= 0.0:

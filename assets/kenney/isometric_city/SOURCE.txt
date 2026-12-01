@@ -1,0 +1,4 @@
+Isometric City — Kenney Vleugels for Kenney (www.kenney.nl)
+Licence: Creative Commons Zero (CC0 1.0), https://creativecommons.org/publicdomain/zero/1.0/
+Obtained from https://opengameart.org/content/isometric-city (isometricCity.zip).
+Only the tiles and details this game uses are copied here; attribution is not required but appreciated.

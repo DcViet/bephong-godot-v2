@@ -48,18 +48,21 @@ const FAC: Dictionary = {
 	"asm": {"name": "Nhà lắp ráp", "cost": [500, 1100, 2300], "fx": ["Tàu hồi phục sau chuyến nhanh hơn 1 ngày", "Bệ phóng chuẩn bị lại nhanh hơn 1 ngày", "Thêm −1 ngày cho cả hai (tối thiểu 1 ngày)"]},
 }
 
-## Đất: ba giai đoạn mở rộng khoảng đất cỏ giữa vách đá ven biển (đồng tâm quanh ô giữa).
+## Đất: ba giai đoạn mở rộng khu đất của căn cứ giữa khu phố cũ (đồng tâm quanh ô giữa): phá dỡ nhà cũ, dọn đổ nát, đổ bê tông.
 ## cost: chi phí ($k). days: số ngày thi công. rep: uy tín cần có (giấy phép môi trường). fx: được gì.
 const LAND: Array = [
 	{"short": "Lô I", "name": "Bãi khởi điểm", "cost": 0, "days": 0, "rep": 0,
-		"fx": "Khoảng đất cỏ 4×4 ô giữa vách đá, quanh trung tâm điều khiển: chỉ đủ chỗ cho một bệ phóng cấp 1.", "done": ""},
+		"fx": "Khu đất 6×6 ô đã san phẳng, đổ bê tông giữa khu phố cũ: đủ chỗ cho tháp điều khiển và một bệ phóng cấp 1.", "done": ""},
 	{"short": "Lô II", "name": "Quảng trường", "cost": 450, "days": 3, "rep": 0,
-		"fx": "Nền 8×8 ô sau khi dọn đá: xây công trình, bệ phóng thứ hai và thứ ba, nâng bệ và công trình lên cấp 2.",
-		"done": "đã dọn xong mặt bằng 8×8 ô, có thể xây công trình và bệ mới."},
+		"fx": "Nền 12×12 ô sau khi phá dỡ nhà cũ: xây công trình, bệ phóng thứ hai và thứ ba, nâng bệ và công trình lên cấp 2.",
+		"done": "đã phá dỡ xong mặt bằng 12×12 ô, có thể xây công trình và bệ mới."},
 	{"short": "Lô III", "name": "Vùng ngoài", "cost": 1100, "days": 5, "rep": 8,
-		"fx": "Toàn bộ 10×10 ô cỏ, có rừng cây và bãi cát phía trước: mở cấp 3 cho bệ và công trình (tàu Condor).",
-		"done": "đã dọn xong toàn bộ khu đất, mở cấp 3 cho bệ và công trình."},
+		"fx": "Toàn bộ khu phố 14×14 ô, tới tận vỉa hè: mở cấp 3 cho bệ và công trình (tàu Condor).",
+		"done": "đã giải tỏa toàn bộ khu đất, mở cấp 3 cho bệ và công trình."},
 ]
+
+## Gói bản đồ đang dùng: res://maps/<MAP_ID>/ (xem GameMap). Dựng lại bằng tools/gen_map.gd.
+const MAP_ID: String = "urban_hq"
 
 const PAD_UP: Array = [0, 1200, 3500]
 const PAD_NEW: Array = [0, 1200, 2500]
