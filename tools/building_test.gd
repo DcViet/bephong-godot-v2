@@ -42,8 +42,8 @@ func _test_iso() -> void:
 		if IsoGrid.world_to_cell(IsoGrid.cell_center(c)) != c:
 			ok = false
 	_check(ok, "tâm ô quy đổi hai chiều về đúng ô")
-	_check(IsoGrid.grid_to_world(Vector2(1, 0)).is_equal_approx(Vector2(48, 24)), "gx tăng → xuống-phải (khớp launch_view)")
-	_check(IsoGrid.grid_to_world(Vector2(0, 1)).is_equal_approx(Vector2(-48, 24)), "gy tăng → xuống-trái (khớp launch_view)")
+	_check(IsoGrid.grid_to_world(Vector2(1, 0)).is_equal_approx(Vector2(48, 24)), "gx tăng → xuống-phải (khớp world_view)")
+	_check(IsoGrid.grid_to_world(Vector2(0, 1)).is_equal_approx(Vector2(-48, 24)), "gy tăng → xuống-trái (khớp world_view)")
 	_check(IsoGrid.rect_center(Rect2i(2, 3, 2, 2)).is_equal_approx(IsoGrid.grid_to_world(Vector2(3, 4))), "tâm nền = tâm hình chữ nhật ô")
 	var poly := IsoGrid.footprint_polygon(Vector2i(3, 2))
 	_check(is_equal_approx(poly[1].x - poly[3].x, (3 + 2) * IsoGrid.TILE_W * 0.5), "bề rộng nền (x+y)·W/2")

@@ -108,7 +108,7 @@ func depth() -> int:
 	return IsoGrid.front_depth(footprint_rect())
 
 
-## Vẽ theo chiều sâu bằng z_index = gx + gy của đỉnh nền gần camera nhất (cùng khoá x + y với launch_view),
+## Vẽ theo chiều sâu bằng z_index = gx + gy của đỉnh nền gần camera nhất (cùng khoá x + y với world_view),
 ## đúng cả với nền chữ nhật lớn. Bản xem trước luôn nằm trên cùng.
 func _apply_depth() -> void:
 	z_index = GHOST_Z if state == State.GHOST else clampi(depth(), 0, GHOST_Z - 1)

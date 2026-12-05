@@ -2,7 +2,7 @@ class_name IsoGrid
 extends RefCounted
 ## Toán học lưới iso 2:1 dùng chung cho hệ thống xây dựng (và sau này cho cảnh phóng).
 ##
-## Quy ước khớp launch_view.gd: ô (gx, gy), gx tăng về phía dưới-phải, gy tăng về phía dưới-trái.
+## Quy ước khớp world_view.gd: ô (gx, gy), gx tăng về phía dưới-phải, gy tăng về phía dưới-trái.
 ## Điểm lưới (gx, gy) ở độ cao 0 nằm tại ((gx − gy)·W/2, (gx + gy)·H/2).
 ## Mọi công trình lấy GỐC NODE = tâm hình thoi nền (footprint), nên đặt/quay/vẽ đều quy về một điểm.
 

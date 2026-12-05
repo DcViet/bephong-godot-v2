@@ -1,9 +1,9 @@
 extends SceneTree
 ## Chạy thử không giao diện:
 ##   godot --headless --path . -s res://tools/smoke_test.gd
-## Dựng màn hình chính, phóng thật (có hoạt ảnh tua nhanh), qua ngày, mua sắm, rồi mô phỏng nhiều chuyến để xem tỉ lệ.
+## Dựng màn hình chính, lái xe tới bệ, phóng thật (trò giữ lực đẩy tự lái, tua nhanh), nhặt khoang hàng, bán, nâng cấp, nhận nhiệm vụ.
 
-const SEED := 20261127
+const SEED := 20261205
 var _fail := 0
 
 
@@ -19,157 +19,186 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 
+func _wait(frames: int) -> void:
+	for i in frames:
+		await process_frame
+
+
 func _run() -> void:
 	var game: Node = root.get_node("Game")
-	# Cố định seed để test lặp lại được: chuyến phóng đầu ngẫu nhiên có thể mất tàu và kết thúc ván.
+	game.autosave = false    # không đụng tới file lưu thật của người chơi
 	game.rng.seed = SEED
-	game.cheat = false    # chế độ debug (mặc định bật ở bản debug) làm mất các luật chặn đang được kiểm tra
+	game.cheat = false
 	game.new_game()
 	var main: Control = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
-	await process_frame
-	await process_frame
-	_check(game.s.day == 1, "ván mới bắt đầu ở ngày 1")
-	_check(game.pending_result.get("intro", false), "ván mới hiện thẻ giới thiệu dự án")
-	_check(game.s.land.stage == 0, "bắt đầu ở Lô I (khu đất 6×6 giữa khu phố cũ)")
-	game.dismiss_result()
-	_check(game.eval_plan().valid, "kế hoạch phóng đầu tiên hợp lệ")
+	await _wait(3)
+	var view: Control = main.view    # không ghi kiểu WorldView: script -s biên dịch trước khi autoload Game có mặt
 
-	# 1) Phóng thật qua hoạt ảnh.
-	game.start_launch()
-	_check(game.launching, "đang phóng sau khi bấm")
-	main.view.time_scale = 40.0
+	print("Ván mới")
+	_check(int(game.s.level) == 1 and String(game.s.dest) == "karman", "bắt đầu ở cấp 1, điểm đến Rìa khí quyển")
+	_check((game.s.quests as Array).size() == GameData.QUEST_SLOTS, "có %d nhiệm vụ" % GameData.QUEST_SLOTS)
+	_check(game.launch_block() == "", "phóng được ngay (nhiên liệu chặng đầu miễn phí)")
+	_check(not game.dest_unlocked(GameData.dest("mars")), "Sao Hỏa còn khoá")
+	_check(GameData.item_count() == 40, "có 40 khám phá ở 5 điểm đến")
+	for d in GameData.DEST:
+		var per: Array = [0, 0, 0, 0, 0]
+		for it in d.items:
+			per[int(it[2])] += 1
+		if per.min() < 1:
+			_check(false, "%s thiếu một hạng độ hiếm" % d.name)
+
+	print("Lái xe")
+	_check(view.near_station() == "pad", "xe xuất phát ở cửa bệ phóng")
+	view.go_station("shop")
 	var frames := 0
-	while game.pending_result.is_empty() and frames < 2000:
+	while view.near_station() != "shop" and frames < 900:
 		await process_frame
 		frames += 1
-	_check(not game.pending_result.is_empty(), "hoạt ảnh kết thúc và có kết quả (%d khung)" % frames)
-	print("  kết quả: ", game.pending_result.title, " | tiền ", game.s.money)
-	game.dismiss_result()
-	await process_frame
-	await process_frame
-	_check(game.pending_result.is_empty(), "đóng bảng kết quả")
-
-	# 2) Qua ngày, mở rộng, sửa tàu, mua tàu.
-	for i in 12:
-		game.next_day()
-	await process_frame
-	_check(game.s.day == 13, "qua 12 ngày")
-	# Cải tạo đất: chưa có Lô II thì chưa xây được; cải tạo xong mới xây.
-	game.s.money = 20000
-	game.s.rep = 50
-	game.build_pad()
-	game.upgrade_facility("shop")
-	_check(game.s.pads.size() == 1 and game.s.fac.shop == 0, "chưa cải tạo Lô II thì chưa xây được")
-	game.start_reclaim()
-	_check(game.s.land.left == 3 and game.s.land.target == 1, "khởi công cải tạo Lô II (3 ngày)")
-	game.start_reclaim()
-	_check(game.s.land.left == 3, "đang thi công thì không khởi công thêm")
-	var guard := 0
-	while game.s.land.stage < 1 and guard < 40:
-		game.s.money = 20000
-		game.next_day()
-		guard += 1
-	_check(game.s.land.stage == 1, "xong Lô II sau %d ngày (bão làm chậm)" % guard)
-	game.start_reclaim()
-	guard = 0
-	while game.s.land.stage < 2 and guard < 60:
-		game.s.money = 20000
-		game.next_day()
-		guard += 1
-	_check(game.s.land.stage == 2, "xong Lô III sau %d ngày" % guard)
-	game.s.money = 20000
-	game.upgrade_pad(1)
-	game.build_pad()
-	for k in ["shop", "wx", "fuel", "asm"]:
-		game.upgrade_facility(k)
-	var fleet_before: int = game.s.rockets.size()
-	game.buy_rocket("kestrel")
-	game.repair(game.s.rockets[0].id, "full")
-	game.upgrade_engine(game.s.rockets[0].id)
-	game.borrow()
-	game.repay(0)
-	for t in ["fleet", "grow", "log"]:
-		game.set_tab(t)
+	_check(view.near_station() == "shop", "lái tới Xưởng (%d khung)" % frames)
+	while view.is_moving() and frames < 1800:
 		await process_frame
+		frames += 1
+	await _wait(3)
+	_check(main._open == "shop", "tới nơi thì mở thẻ Xưởng")
+	main.close_panel()
+	view.go_station("pad")
+	frames = 0
+	while (view.near_station() != "pad" or view.is_moving()) and frames < 1800:
 		await process_frame
-	_check(game.s.rockets.size() == fleet_before + 1, "mua thêm một tàu (%d → %d)" % [fleet_before, game.s.rockets.size()])
-	_check(game.s.pads.size() == 2 and game.s.pads[0].lvl == 2, "bệ thứ hai và nâng cấp bệ")
-	_check(game.s.fac.shop == 1 and game.s.fac.asm == 1, "nâng công trình")
+		frames += 1
+	await _wait(3)
+	_check(main._open == "launch", "quay lại bệ thì mở thẻ Bệ phóng")
 
-	# 3) Mô phỏng nhiều chuyến không qua hoạt ảnh để xem tỉ lệ thành công.
-	var ok := 0
-	var total := 400
-	for i in total:
-		game.new_game()
-		game.s.sel.c = game.s.contracts[0].id
-		var pl: Dictionary = game.eval_plan()
-		var out := {"success": game.rng.randf() > pl.fail, "insured": false, "fuel": pl.fuel, "ins_cost": 0,
-			"fail": pl.fail, "fail_at": 0.5, "cause": "Động cơ trục trặc", "loss": false, "pad_dmg": false}
-		if out.success:
-			ok += 1
+	print("Phóng")
+	view.auto_pilot = true
+	game.start_launch()
+	_check(game.launching and view.running, "đang phóng sau khi bấm")
+	_check(main._open == "", "thẻ đóng lại khi phóng")
+	view.time_scale = 6.0
+	frames = 0
+	while game.launching and frames < 6000:
+		await process_frame
+		frames += 1
+	_check(not game.launching, "lần phóng kết thúc (%d khung)" % frames)
+	_check((game.s.drops as Array).size() == 1, "tự lái giữ được vùng xanh: một khoang hàng rơi về")
+	if (game.s.drops as Array).is_empty():
+		quit(1)
+		return
+	var drop: Dictionary = game.s.drops[0]
+	_check(view._free(Vector2i(int(drop.x), int(drop.y))), "khoang hàng rơi vào ô xe tới được")
+
+	print("Nhặt và bán")
+	view._drop_age[int(drop.id)] = 99.0
+	view.go_drop(int(drop.id))
+	frames = 0
+	while (game.s.cargo as Array).is_empty() and frames < 1200:
+		await process_frame
+		frames += 1
+	_check((game.s.cargo as Array).size() == 1 and (game.s.drops as Array).is_empty(), "lái xe tới thì nhặt được (%d khung)" % frames)
+	_check(game.found_total() == 1 and bool(game.s.cargo[0].new), "khám phá đầu tiên ghi vào bộ sưu tập là mới")
+	await _wait(3)
+	_check(main._catch_open, "hiện thẻ khám phá")
+	var coins0: int = game.s.coins
+	var worth: int = game.cargo_value()
+	game.sell_all()
+	_check(int(game.s.coins) == coins0 + worth and (game.s.cargo as Array).is_empty(), "bán hết: +%d xu" % worth)
+
+	print("Thất bại")
+	view.auto_pilot = false
+	game.start_launch()
+	view.time_scale = 6.0
+	frames = 0
+	while game.launching and frames < 6000:
+		await process_frame
+		frames += 1
+	_check((game.s.drops as Array).is_empty() and int(game.s.launches) == 2, "không giữ lực đẩy thì mất tín hiệu, không có khoang hàng")
+
+	print("Luật")
+	game.s.coins = 100
+	game.upgrade("cargo")
+	_check(game.up("cargo") == 1 and int(game.s.coins) == 20 and game.cargo_cap() == GameData.CARGO_BASE + 1, "nâng Thùng xe: −80 xu, chở thêm 1")
+	game.upgrade("engine")
+	_check(game.up("engine") == 0, "thiếu xu thì không nâng được")
+	var easy: Dictionary = game.launch_params(0, 0)
+	var hard: Dictionary = game.launch_params(4, 4)
+	_check(float(hard.hw) < float(easy.hw) and float(hard.zspeed) > float(easy.zspeed), "điểm xa và khám phá hiếm thì vùng xanh hẹp hơn, trôi nhanh hơn")
+	# Thùng xe đầy thì không nhặt thêm.
+	for i in game.cargo_cap() + 1:
 		game.launching = true
-		game.finish_launch({"c": pl.c, "r": pl.r, "p": pl.p, "out": out, "pad_index": 0})
-	print("  tỉ lệ thành công ván đầu: %d/%d" % [ok, total])
+		game.finish_launch({"item": "k_dust", "dest": "karman"}, true, Vector2i(20 + i, 30))
+	_check((game.s.drops as Array).size() == game.cargo_cap() + 1, "khoang hàng nằm chờ ngoài bãi")
+	var picked := 0
+	for d in (game.s.drops as Array).duplicate():
+		if game.pickup(int(d.id)):
+			picked += 1
+	_check(picked == game.cargo_cap() and (game.s.drops as Array).size() == 1, "thùng xe đầy (%d) thì khoang cuối nằm lại" % picked)
+	_check(not bool(game.s.cargo[1].new), "món đã có trong bộ sưu tập không còn là mới")
+	# Quá nhiều khoang chờ thì chưa phóng tiếp.
+	while (game.s.drops as Array).size() < GameData.MAX_DROPS:
+		game.finish_launch({"item": "k_air", "dest": "karman"}, true, Vector2i(22, 31))
+	_check(game.launch_block() != "", "còn %d khoang chưa nhặt thì chưa phóng tiếp" % GameData.MAX_DROPS)
+	(game.s.drops as Array).clear()
+	# Nhiệm vụ.
+	game.s.quests[0] = {"kind": "sell", "have": 0, "need": 10, "arg": "", "gems": 2, "coins": 20, "xp": 15, "text": "thử"}
+	var gems0: int = game.s.gems
+	game.claim_quest(0)
+	_check(int(game.s.gems) == gems0, "nhiệm vụ chưa xong thì chưa nhận thưởng")
+	game.sell_all()
+	_check(game.quest_done(game.s.quests[0]), "bán hàng làm xong nhiệm vụ bán")
+	game.claim_quest(0)
+	_check(int(game.s.gems) == gems0 + 2 and (game.s.quests as Array).size() == GameData.QUEST_SLOTS, "nhận thưởng +2 ngọc, có nhiệm vụ mới thay vào")
+	# Lên cấp mở điểm đến.
+	game.s.level = 1
+	game.s.xp = 0
+	game._add_xp(GameData.xp_need(1) + GameData.xp_need(2))
+	_check(int(game.s.level) == 3 and game.dest_unlocked(GameData.dest("leo")), "đủ kinh nghiệm lên cấp 3, mở Quỹ đạo thấp")
+	game.set_dest("mars")
+	_check(String(game.s.dest) != "mars", "chưa đủ cấp thì không chọn được Sao Hỏa")
+	# Chip dẫn đường.
+	game.s.gems = 3
+	game.buy_boost()
+	_check(bool(game.s.boost) and int(game.s.gems) == 0, "mua chip dẫn đường bằng 3 ngọc")
+	var lowest := 9
+	for i in 200:
+		lowest = mini(lowest, game._roll_rarity())
+	_check(lowest >= 1, "có chip thì không bao giờ ra hạng Thường")
 
-	# 4) Lưu / tải.
-	game.new_game()
-	game.s.money = 1234
+	print("Giao diện")
+	for id in ["launch", "sell", "cargo_view", "shop", "quests", "quests_view", "album", "phone"]:
+		main.open_panel(id)
+		await _wait(2)
+	main.set_album_tab("moon")
+	await _wait(2)
+	main.close_panel()
+	_check(main._open == "", "mở và đóng được mọi thẻ")
+
+	print("Lưu / tải")
+	game.autosave = true
+	var real: String = game.SAVE_PATH
+	var had := FileAccess.file_exists(real)
+	var backup := FileAccess.get_file_as_bytes(real) if had else PackedByteArray()
+	game.s.coins = 1234
 	game.save_game()
-	game.s.money = 1
-	_check(game.load_game() and game.s.money == 1234, "lưu và tải giữ nguyên kiểu số")
+	game.s.coins = 1
+	_check(game.load_game() and int(game.s.coins) == 1234, "lưu và tải giữ nguyên số xu")
+	if had:
+		var f := FileAccess.open(real, FileAccess.WRITE)
+		f.store_buffer(backup)
+		f.close()
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(real))
+	game.autosave = false
 
-	# 5) Chế độ debug: tiền vô hạn, bỏ chặn đất và uy tín, cải tạo đất xong ngay.
+	print("Chế độ thử")
 	game.new_game()
-	var condor: Dictionary = GameData.ROCKETS.condor
-	_check(game.land_block(3) != "" and game.rocket_locked(condor), "chế độ thường: Lô III và tàu Condor bị khoá")
 	game.set_cheat(true)
-	_check(game.s.money == game.CHEAT_MONEY, "debug: tiền được nạp đầy")
-	_check(game.land_block(3) == "" and not game.rocket_locked(condor), "debug: hết khoá đất và uy tín")
-	game.start_reclaim()
-	_check(game.s.land.stage == 1 and game.s.land.left == 0, "debug: cải tạo Lô II xong ngay")
-	game.start_reclaim()
-	_check(game.s.land.stage == 2 and game.s.rep == 0, "debug: cải tạo Lô III xong ngay dù chưa đủ uy tín")
-	game.build_pad()
-	game.build_pad()
-	for k in ["shop", "wx", "fuel", "asm"]:
-		for i in 3:
-			game.upgrade_facility(k)
-	game.upgrade_pad(game.s.pads[0].id)
-	game.upgrade_pad(game.s.pads[0].id)
-	game.buy_rocket("condor")
-	_check(game.s.pads.size() == 3 and game.s.pads[0].lvl == 3, "debug: xây đủ 3 bệ và nâng cấp 3")
-	_check(game.s.fac.shop == 3 and game.s.fac.wx == 3 and game.s.fac.fuel == 3 and game.s.fac.asm == 3, "debug: mọi công trình cấp 3")
-	_check(game.s.money == game.CHEAT_MONEY, "debug: tiêu xong tiền vẫn được nạp lại")
+	_check(int(game.s.coins) == game.CHEAT_COINS and game.dest_unlocked(GameData.dest("mars")), "xu đầy, mở mọi điểm đến")
 	game.set_cheat(false)
-	_check(game.rocket_locked(condor), "tắt debug: luật chặn trở lại")
 
-	# 6) Thanh xây dựng bên phải (kiểu Red Alert 2) với các ô cameo.
-	game.new_game()
-	game.dismiss_result()
-	root.size = Vector2i(1280, 720)    # cửa sổ headless mặc định nhỏ: ép về cỡ màn ngang thật
-	await process_frame
-	await process_frame
-	await process_frame
-	_check(main.sidebar.visible and not main.header.show_resources, "màn ngang (%dx%d): thanh xây dựng hiện bên phải, tiền / nợ / uy tín chuyển vào đó" % [main.size.x, main.size.y])
-	_check(main.sidebar.cameos().size() == 5, "tab Công trình: 4 công trình + ô mở rộng đất (%d ô)" % main.sidebar.cameos().size())
-	main.sidebar.set_tab(1)    # 0 Công trình, 1 Bệ phóng, 2 Tàu (không nhắc tên lớp: autoload Game chưa có lúc biên dịch test)
-	_check(main.sidebar.cameos().size() == 3, "tab Bệ phóng: 3 ô")
-	main.sidebar.set_tab(2)
-	_check(main.sidebar.cameos().size() == 3, "tab Tàu: 3 loại tàu")
-	main.sidebar.set_tab(0)
-	var shop_before: int = game.s.fac.shop
-	main.sidebar.cameos()[0].pressed.emit()
-	_check(game.s.fac.shop == shop_before, "ô bị khoá (chưa cải tạo đất): bấm không xây")
-	game.set_cheat(true)
-	await process_frame
-	await process_frame
-	main.sidebar.cameos()[0].pressed.emit()
-	_check(game.s.fac.shop == shop_before + 1, "bấm ô cameo thì xây công trình")
-	main.sidebar.cameos()[4].pressed.emit()
-	_check(game.s.land.stage == 1, "bấm ô mở rộng đất thì cải tạo (debug: xong ngay)")
-	game.set_cheat(false)
-	game.new_game()
-
-	print("KẾT THÚC: %d lỗi" % _fail)
+	print("")
+	if _fail == 0:
+		print("TẤT CẢ ĐẠT")
+	else:
+		print("CÓ %d LỖI" % _fail)
 	quit(1 if _fail > 0 else 0)

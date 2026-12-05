@@ -1,31 +1,27 @@
 class_name UIKit
 extends RefCounted
-## Bảng màu, theme (dựng bằng mã) và các hàm tạo control nhỏ dùng chung.
+## Bộ giao diện kiểu "Creatures of the Deep": cảnh chiếm trọn màn hình, HUD là các ô bo tròn mờ (kính) chữ trắng,
+## nút tròn, thẻ nổi màu kem bo góc lớn, nút bấm dày có đáy đậm.
 
-# Bảng màu lấy từ sprite công trình: trắng ngả xanh, xanh navy và xanh dương đậm, điểm nhấn cam.
-static var BG := Color.html("#d6e2f3")
-static var PANEL := Color.html("#f6f9ff")
-static var PANEL2 := Color.html("#e6eefb")
-static var LINE := Color.html("#1a3d85")
-static var INK := Color.html("#0e2147")
-static var MUTE := Color.html("#5a6f96")
-static var ACCENT := Color.html("#1f6fe0")
-static var ACCENT_INK := Color.html("#ffffff")
-static var IGNITE := Color.html("#ff8a1f")
-static var IGNITE_INK := Color.html("#2a1204")
-static var WARN := Color.html("#d9820b")
-static var BAD := Color.html("#d64538")
-static var GOOD := Color.html("#1f9d63")
-## Bóng đổ nhẹ dưới các bảng nổi trên cảnh.
-static var SHADOW := Color(0.03, 0.1, 0.3, 0.3)
-## Thanh xây dựng bên phải (kiểu Red Alert 2): nền navy đậm, chữ sáng.
-static var NAVY := Color.html("#102a5c")
-static var NAVY2 := Color.html("#1b3f88")
-static var NAVY_LINE := Color.html("#0a1a3d")
-static var SIDE_TEXT := Color.html("#e8f0ff")
-static var SIDE_MUTE := Color.html("#8fb0e8")
+static var GLASS := Color(0.04, 0.13, 0.22, 0.58)        # nền các ô HUD nổi trên cảnh
+static var GLASS_HI := Color(0.08, 0.2, 0.32, 0.78)
+static var CARD := Color.html("#fbf7ec")
+static var CARD2 := Color.html("#efe8d4")
+static var LINE := Color.html("#d9cfb4")
+static var INK := Color.html("#17324a")
+static var MUTE := Color.html("#6d8296")
+static var ACCENT := Color.html("#2f9be0")
+static var IGNITE := Color.html("#ff9d1c")
+static var IGNITE_DARK := Color.html("#d4720a")
+static var GOOD := Color.html("#5cc644")
+static var GOOD_DARK := Color.html("#3d9a2b")
+static var BAD := Color.html("#e5533d")
+static var WARN := Color.html("#e0a020")
+static var SHADOW := Color(0.02, 0.08, 0.16, 0.35)
 
 static var _theme: Theme
+static var _bold: Font
+static var _regular: Font
 
 
 static func flat(bg: Color, border: Color = Color(0, 0, 0, 0), bw: int = 0, radius: int = 8, mh: int = 0, mv: int = 0, shadow: int = 0) -> StyleBoxFlat:
@@ -45,10 +41,31 @@ static func flat(bg: Color, border: Color = Color(0, 0, 0, 0), bw: int = 0, radi
 	return sb
 
 
-static func _font(names: Array) -> SystemFont:
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(names)
-	return f
+## Nút dày: mặt màu `bg`, đáy đậm `dark` dày `depth` px (nhấn xuống thì đáy mỏng lại).
+static func chunky(bg: Color, dark: Color, depth: int, radius: int = 16, mh: int = 18, mv: int = 9) -> StyleBoxFlat:
+	var sb := flat(bg, dark, 0, radius, mh, mv)
+	sb.border_width_bottom = depth
+	sb.content_margin_bottom = mv + depth
+	return sb
+
+
+## Chữ đậm dùng chung (làm đậm phông mặc định để máy tính và bản web hiện giống nhau).
+static func bold() -> Font:
+	if _bold == null:
+		var fv := FontVariation.new()
+		fv.base_font = ThemeDB.fallback_font
+		fv.variation_embolden = 0.75
+		_bold = fv
+	return _bold
+
+
+static func regular() -> Font:
+	if _regular == null:
+		var fv := FontVariation.new()
+		fv.base_font = ThemeDB.fallback_font
+		fv.variation_embolden = 0.25
+		_regular = fv
+	return _regular
 
 
 static func _label_var(t: Theme, name: String, color: Color, size: int, font: Font) -> void:
@@ -58,112 +75,67 @@ static func _label_var(t: Theme, name: String, color: Color, size: int, font: Fo
 	t.set_font("font", name, font)
 
 
-static func _button_var(t: Theme, name: String, base: String, bg: Color, border: Color, fg: Color, hover_border: Color, size: int, font: Font, mh: int, mv: int) -> void:
-	if name != base:
-		t.set_type_variation(name, base)
-	var bw: int = 0 if border.a == 0.0 else 2
-	t.set_stylebox("normal", name, flat(bg, border, bw, 8, mh, mv))
-	t.set_stylebox("hover", name, flat(bg.lightened(0.08), hover_border, 2, 8, mh, mv))
-	t.set_stylebox("pressed", name, flat(bg.darkened(0.12), hover_border, 2, 8, mh, mv))
-	t.set_stylebox("disabled", name, flat(bg.darkened(0.04), Color(LINE.r, LINE.g, LINE.b, 0.3), 2, 8, mh, mv))
-	var focus := flat(Color(0, 0, 0, 0), ACCENT, 2, 8, mh, mv)
-	focus.draw_center = false
-	t.set_stylebox("focus", name, focus)
-	t.set_color("font_color", name, fg)
-	t.set_color("font_hover_color", name, fg)
-	t.set_color("font_pressed_color", name, fg)
-	t.set_color("font_focus_color", name, fg)
-	t.set_color("font_disabled_color", name, Color(fg.r, fg.g, fg.b, 0.38))
+static func _button_var(t: Theme, name: String, bg: Color, dark: Color, fg: Color, size: int, radius: int = 16, mh: int = 18, mv: int = 9) -> void:
+	if name != "Button":
+		t.set_type_variation(name, "Button")
+	t.set_stylebox("normal", name, chunky(bg, dark, 4, radius, mh, mv))
+	t.set_stylebox("hover", name, chunky(bg.lightened(0.08), dark, 4, radius, mh, mv))
+	var pressed := chunky(bg.darkened(0.06), dark, 1, radius, mh, mv)
+	pressed.content_margin_top = mv + 3
+	pressed.content_margin_bottom = mv + 1
+	t.set_stylebox("pressed", name, pressed)
+	t.set_stylebox("disabled", name, chunky(Color.html("#c9cfd6"), Color.html("#a3acb6"), 4, radius, mh, mv))
+	t.set_stylebox("focus", name, StyleBoxEmpty.new())
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		t.set_color(c, name, fg)
+	t.set_color("font_disabled_color", name, Color.html("#f2f4f6"))
+	t.set_font("font", name, bold())
 	t.set_font_size("font_size", name, size)
-	t.set_font("font", name, font)
 
 
 static func build_theme() -> Theme:
 	if _theme != null:
 		return _theme
 	var t := Theme.new()
-	var sans := _font(["Segoe UI", "Arial", "Noto Sans"])
-	var mono := _font(["Cascadia Mono", "Consolas", "Courier New"])
-	var disp := _font(["Bahnschrift", "Segoe UI Semibold", "Segoe UI"])
-	t.default_font = sans
-	t.default_font_size = 14
-
+	t.default_font = regular()
+	t.default_font_size = 15
 	t.set_color("font_color", "Label", INK)
-	_label_var(t, "Muted", MUTE, 13, sans)
-	_label_var(t, "Mono", INK, 13, mono)
-	_label_var(t, "MonoMuted", MUTE, 12, mono)
-	_label_var(t, "Key", MUTE, 11, mono)
-	_label_var(t, "H3", INK, 15, disp)
-	_label_var(t, "Title", INK, 22, disp)
-	_label_var(t, "Big", INK, 40, disp)
-	_label_var(t, "StatValue", INK, 18, mono)
-	_label_var(t, "Good", GOOD, 13, mono)
-	_label_var(t, "Bad", BAD, 13, mono)
-	_label_var(t, "Warn", WARN, 13, mono)
+	t.set_font("font", "Label", regular())
+	t.set_font_size("font_size", "Label", 15)
+	_label_var(t, "Muted", MUTE, 13, regular())
+	_label_var(t, "Small", INK, 13, regular())
+	_label_var(t, "Title", INK, 22, bold())
+	_label_var(t, "Head", INK, 17, bold())
+	_label_var(t, "Glass", Color.WHITE, 15, bold())
+	_label_var(t, "GlassSmall", Color(1, 1, 1, 0.92), 12, bold())
+	_label_var(t, "Big", IGNITE, 30, bold())
+	_label_var(t, "Num", INK, 16, bold())
 
-	_button_var(t, "Button", "Button", PANEL2, LINE, INK, ACCENT, 13, sans, 12, 8)
-	_button_var(t, "OptionButton", "OptionButton", PANEL2, LINE, INK, ACCENT, 13, sans, 10, 8)
-	_button_var(t, "Primary", "Button", ACCENT, LINE, ACCENT_INK, INK, 14, disp, 16, 9)
-	_button_var(t, "Ignite", "Button", IGNITE, LINE, IGNITE_INK, INK, 18, disp, 30, 12)
-	_button_var(t, "Ghost", "Button", Color(0, 0, 0, 0), LINE, INK, ACCENT, 12, sans, 10, 6)
-	_button_var(t, "Small", "Button", PANEL2, LINE, INK, ACCENT, 12, sans, 10, 6)
-	_button_var(t, "SmallPrimary", "Button", ACCENT, LINE, ACCENT_INK, INK, 12, sans, 11, 6)
-	_button_var(t, "Tab", "Button", PANEL2, Color(LINE.r, LINE.g, LINE.b, 0.35), MUTE, ACCENT, 12, mono, 6, 9)
-	_button_var(t, "TabOn", "Button", PANEL, LINE, ACCENT, ACCENT, 12, mono, 6, 9)
-	# Nút đáy màn hình (chạm bằng ngón tay): cao, viền dày.
-	_button_var(t, "Dock", "Button", PANEL, LINE, INK, ACCENT, 14, disp, 14, 11)
-	_button_var(t, "DockOn", "Button", ACCENT, LINE, ACCENT_INK, INK, 14, disp, 14, 11)
-	_button_var(t, "Close", "Button", PANEL2, LINE, INK, BAD, 15, disp, 12, 6)
+	_button_var(t, "Button", CARD2, LINE, INK, 15)
+	_button_var(t, "Ghost", CARD2, LINE, INK, 15)
+	_button_var(t, "Primary", GOOD, GOOD_DARK, Color.WHITE, 17)
+	_button_var(t, "Ignite", IGNITE, IGNITE_DARK, Color.WHITE, 22, 22, 26, 12)
+	_button_var(t, "Blue", ACCENT, Color.html("#1f73ab"), Color.WHITE, 15)
+	_button_var(t, "Tab", CARD2, LINE, MUTE, 13, 12, 12, 6)
+	_button_var(t, "TabOn", INK, Color.html("#0c1d2c"), Color.WHITE, 13, 12, 12, 6)
 
-	t.set_stylebox("panel", "PopupMenu", flat(PANEL, LINE, 2, 6, 4, 4))
-	t.set_stylebox("hover", "PopupMenu", flat(Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.2), Color(0, 0, 0, 0), 0, 4, 4, 3))
-	t.set_color("font_color", "PopupMenu", INK)
-	t.set_color("font_hover_color", "PopupMenu", INK)
-	t.set_font_size("font_size", "PopupMenu", 13)
+	t.set_stylebox("panel", "PanelContainer", flat(CARD, Color(0, 0, 0, 0), 0, 22, 18, 16, 10))
+	t.set_type_variation("Glass", "PanelContainer")
+	t.set_stylebox("panel", "Glass", flat(GLASS, Color(0, 0, 0, 0), 0, 18, 12, 6))
+	t.set_type_variation("Row", "PanelContainer")
+	t.set_stylebox("panel", "Row", flat(Color.WHITE, LINE, 2, 16, 12, 10))
+	t.set_type_variation("RowDim", "PanelContainer")
+	t.set_stylebox("panel", "RowDim", flat(CARD2, LINE, 2, 16, 12, 10))
 
-	t.set_color("font_color", "CheckBox", INK)
-	t.set_color("font_hover_color", "CheckBox", INK)
-	t.set_color("font_pressed_color", "CheckBox", INK)
-	t.set_color("font_focus_color", "CheckBox", INK)
-	t.set_font_size("font_size", "CheckBox", 13)
-
-	t.set_stylebox("panel", "PanelContainer", flat(PANEL2, Color(LINE.r, LINE.g, LINE.b, 0.5), 2, 10, 12, 12))
-	t.set_type_variation("Card", "PanelContainer")
-	t.set_stylebox("panel", "Card", flat(PANEL, LINE, 2, 10, 10, 10))
-	# Ô thông số nổi trên cảnh (hộp trắng xanh, viền navy, có bóng).
-	t.set_type_variation("Chip", "PanelContainer")
-	t.set_stylebox("panel", "Chip", flat(PANEL, LINE, 2, 10, 11, 5, 5))
-	# Menu nổi cạnh công trình khi chạm vào cảnh.
-	t.set_type_variation("Plaque", "PanelContainer")
-	t.set_stylebox("panel", "Plaque", flat(PANEL, LINE, 2, 12, 12, 10, 8))
-	# Bảng trượt chứa các bảng điều khiển.
-	t.set_type_variation("Sheet", "PanelContainer")
-	t.set_stylebox("panel", "Sheet", flat(PANEL, LINE, 2, 14, 14, 12, 10))
-	t.set_type_variation("ResultCard", "PanelContainer")
-	t.set_stylebox("panel", "ResultCard", flat(PANEL, LINE, 2, 14, 20, 18, 12))
-
-	# Thanh xây dựng bên phải.
-	t.set_type_variation("Sidebar", "PanelContainer")
-	t.set_stylebox("panel", "Sidebar", flat(NAVY, NAVY_LINE, 3, 12, 10, 10, 10))
-	_label_var(t, "SideKey", SIDE_MUTE, 11, mono)
-	_label_var(t, "SideValue", SIDE_TEXT, 18, mono)
-	_label_var(t, "SideBig", SIDE_TEXT, 24, mono)
-	_label_var(t, "SideMuted", SIDE_MUTE, 12, sans)
-	_button_var(t, "SideTab", "Button", NAVY2, Color(0, 0, 0, 0), SIDE_MUTE, ACCENT, 12, disp, 6, 8)
-	_button_var(t, "SideTabOn", "Button", ACCENT, Color(0, 0, 0, 0), ACCENT_INK, ACCENT, 12, disp, 6, 8)
-
-	for v in ["BarGood", "BarWarn", "BarBad"]:
-		t.set_type_variation(v, "ProgressBar")
-		t.set_stylebox("background", v, flat(BG, LINE, 2, 4))
-	t.set_stylebox("fill", "BarGood", flat(GOOD, Color(0, 0, 0, 0), 0, 3))
-	t.set_stylebox("fill", "BarWarn", flat(WARN, Color(0, 0, 0, 0), 0, 3))
-	t.set_stylebox("fill", "BarBad", flat(BAD, Color(0, 0, 0, 0), 0, 3))
-	t.set_stylebox("separator", "HSeparator", flat(LINE, Color(0, 0, 0, 0), 0, 0))
+	t.set_stylebox("background", "ProgressBar", flat(Color(0.09, 0.2, 0.3, 0.16), Color(0, 0, 0, 0), 0, 8))
+	t.set_stylebox("fill", "ProgressBar", flat(ACCENT, Color(0, 0, 0, 0), 0, 8))
+	var sep := StyleBoxLine.new()
+	sep.color = LINE
+	sep.thickness = 2
+	t.set_stylebox("separator", "HSeparator", sep)
 	_theme = t
 	return t
 
-
-# ---------------- Hàm tạo control ----------------
 
 static func lbl(text: String, variation: String = "", wrap: bool = false) -> Label:
 	var l := Label.new()
@@ -182,8 +154,9 @@ static func btn(text: String, variation: String, cb: Callable, disabled: bool = 
 	if variation != "":
 		b.theme_type_variation = variation
 	b.disabled = disabled
-	b.focus_mode = Control.FOCUS_NONE if variation.begins_with("Tab") else Control.FOCUS_ALL
-	b.pressed.connect(cb)
+	b.focus_mode = Control.FOCUS_NONE
+	if cb.is_valid():
+		b.pressed.connect(cb)
 	return b
 
 
@@ -213,56 +186,48 @@ static func spacer() -> Control:
 	return c
 
 
-## Thẻ có viền. Trả về [panel, box]: thêm nội dung vào box.
-static func card(border: Color = Color(0, 0, 0, 0)) -> Array:
+static func panel(variation: String = "") -> PanelContainer:
 	var p := PanelContainer.new()
-	p.theme_type_variation = "Card"
-	if border.a > 0.0:
-		p.add_theme_stylebox_override("panel", flat(PANEL, border, 3, 10, 10, 10))
-	var box := vbox(7)
-	p.add_child(box)
-	return [p, box]
-
-
-static func pill(text: String, color: Color) -> PanelContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", flat(Color(0, 0, 0, 0), color, 2, 6, 6, 1))
-	var l := lbl(text.to_upper(), "Key")
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_font_size_override("font_size", 10)
-	p.add_child(l)
+	if variation != "":
+		p.theme_type_variation = variation
 	return p
 
 
-## Điểm tròn màu (thay cho ký tự ● ○ ✓ ✕ vì font web không có các glyph này).
-static func dot(color: Color, filled: bool = true, diameter: int = 14) -> Control:
-	var p := PanelContainer.new()
-	p.custom_minimum_size = Vector2(diameter, diameter)
-	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+## Ô kính bo tròn: biểu tượng + chữ trắng (ô xu, ô ngọc, thanh kinh nghiệm…). Trả [ô, nhãn] để đổi chữ sau.
+static func pill(icon: String, text: String) -> Array:
+	var p := panel("Glass")
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := flat(color if filled else Color(0, 0, 0, 0), LINE if filled else color, 2, diameter / 2)
-	p.add_theme_stylebox_override("panel", sb)
+	var h := hbox(6)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(h)
+	var l := lbl(text, "Glass")
+	h.add_child(l)
+	if icon != "":
+		h.add_child(IconView.make(icon, 20))
+	return [p, l]
+
+
+## Nhãn nhỏ màu theo độ hiếm.
+static func tag(text: String, color: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", flat(color, Color(0, 0, 0, 0), 0, 9, 8, 2))
+	var l := lbl(text, "GlassSmall")
+	p.add_child(l)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return p
 
 
-static func dots(level: int, total: int = 3) -> Control:
-	var h := hbox(4)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for i in total:
-		h.add_child(dot(ACCENT, i < level, 12))
-	return h
-
-
-static func bar(value: float, height: int = 6) -> ProgressBar:
+static func bar(value: float, height: int = 8, color: Color = Color(0, 0, 0, 0)) -> ProgressBar:
 	var b := ProgressBar.new()
-	b.min_value = 0
-	b.max_value = 100
-	b.value = value
+	b.min_value = 0.0
+	b.max_value = 1.0
+	b.value = clampf(value, 0.0, 1.0)
 	b.show_percentage = false
 	b.custom_minimum_size = Vector2(0, height)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.theme_type_variation = "BarGood" if value >= 70.0 else ("BarWarn" if value >= 40.0 else "BarBad")
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if color.a > 0.0:
+		b.add_theme_stylebox_override("fill", flat(color, Color(0, 0, 0, 0), 0, 8))
 	return b
 
 

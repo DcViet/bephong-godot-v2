@@ -74,7 +74,7 @@ func _run() -> void:
 		if not m.has_slot(k) or BuildingCatalog.get_def(m.slot_building(k)) == null:
 			all_slots = false
 	_check(all_slots, "đủ 8 chỗ đặt, mỗi chỗ gán một công trình có trong danh mục")
-	var draw_map: Dictionary = (load("res://scripts/launch_view.gd") as GDScript).get_script_constant_map()["ACTOR_DRAW"]
+	var draw_map: Dictionary = (load("res://scripts/world_view.gd") as GDScript).get_script_constant_map()["ACTOR_DRAW"]
 	var types_ok := true
 	var debris_ok := true
 	var counts := {}
