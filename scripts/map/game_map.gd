@@ -224,6 +224,15 @@ func slot_keys() -> Array:
 	return _slots.keys()
 
 
+## Các actor thuộc một kiểu (ví dụ "salvage_zone", "building").
+func actors_of(type: String) -> Array:
+	var out: Array = []
+	for a in actors:
+		if String(a.get("Type", "")) == type:
+			out.append(a)
+	return out
+
+
 func row_runs(y: int) -> Array:
 	return _rows[y]
 

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="BuildingDef" format=3]
+
+[ext_resource type="Resource" path="res://data/building_art/construction_factory.tres" id="1_yrn05"]
+[ext_resource type="Script" path="res://scripts/building/building_def.gd" id="2_oeinp"]
+
+[resource]
+script = ExtResource("2_oeinp")
+id = &"construction_factory"
+display_name = "Xưởng in cấu kiện"
+description = "In cấu kiện xây dựng từ đất tại chỗ."
+category = &"industry"
+footprint = Vector2i(3, 3)
+art = ExtResource("1_yrn05")
+max_level = 3
+build_cost = 1000
+build_time = 12.0
+upgrade_costs = PackedInt32Array(1500, 3000)
+upgrade_times = PackedFloat32Array(14, 20)
+level_stats = Array[Dictionary]([{
+"parts_per_day": 2
+}, {
+"parts_per_day": 5
+}, {
+"parts_per_day": 9
+}])

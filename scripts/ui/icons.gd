@@ -1,7 +1,12 @@
 class_name Icons
 extends RefCounted
-## Biểu tượng vẽ bằng mã (không cần file ảnh): biểu tượng giao diện và hình các khám phá.
+## Biểu tượng giao diện và hình các khám phá. Biểu tượng nào có ảnh trong bộ hình (Art.ICONS) thì vẽ ảnh;
+## còn lại (dấu tích, dấu đóng, mũi tên…) và các mẫu vật chưa có ảnh thì vẽ bằng mã.
 ## Mọi hình vẽ trong ô vuông cạnh `s` tâm `c`; toạ độ trong mã chuẩn hoá về [−0,5 … 0,5].
+## Nơi gọi phải đặt texture_filter có mipmap (IconView, RoundButton và hai cảnh đã đặt): ảnh gốc hơn 200 px, vẽ ra chỉ vài chục px.
+
+## Ảnh vẽ to hơn ô của biểu tượng vẽ bằng mã một chút: ảnh nhiều chi tiết, cùng cỡ thì trông nhỏ hơn.
+const PAINT_GROW := 1.16
 
 static func _pts(c: Vector2, s: float, arr: Array) -> PackedVector2Array:
 	var out := PackedVector2Array()
@@ -28,8 +33,13 @@ static func _line(ci: CanvasItem, c: Vector2, s: float, a: Vector2, b: Vector2, 
 	ci.draw_circle(c + b * s, w * s * 0.5, col)
 
 
-## Biểu tượng giao diện. `col` là màu chính (xu, ngọc, lửa có màu riêng).
+## Biểu tượng giao diện. `col` là màu chính của biểu tượng vẽ bằng mã; biểu tượng có ảnh giữ màu của ảnh, chỉ lấy độ trong của `col`.
 static func draw(ci: CanvasItem, kind: String, c: Vector2, s: float, col: Color = Color.WHITE) -> void:
+	var tex := Art.icon(kind)
+	if tex != null:
+		var d := s * PAINT_GROW
+		ci.draw_texture_rect(tex, Rect2(c - Vector2(d, d) * 0.5, Vector2(d, d)), false, Color(1, 1, 1, col.a))
+		return
 	var dk := Color(col.r * 0.45, col.g * 0.5, col.b * 0.55, col.a)
 	match kind:
 		"coin":
@@ -103,6 +113,14 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, s: float, col: Color 
 				_line(ci, c, s, Vector2(-0.46, o), Vector2(0.46, o), Color.html("#9fb3c8"), 0.07)
 			_poly(ci, c, s, [Vector2(-0.32, -0.32), Vector2(0.32, -0.32), Vector2(0.32, 0.32), Vector2(-0.32, 0.32)], Color.html("#2fb37a"))
 			_poly(ci, c, s, [Vector2(-0.14, -0.14), Vector2(0.14, -0.14), Vector2(0.14, 0.14), Vector2(-0.14, 0.14)], Color.html("#bff5d8"))
+		"cube":
+			# Khối ép (BPL mục 4.4): khối lập phương nhìn chéo, ba mặt ba độ sáng. Vẽ bằng mã cho tới khi có ảnh.
+			var steel := Color.html("#9aa0a6")
+			_poly(ci, c, s, [Vector2(0, -0.46), Vector2(0.42, -0.24), Vector2(0, -0.02), Vector2(-0.42, -0.24)], steel.lightened(0.3))
+			_poly(ci, c, s, [Vector2(-0.42, -0.24), Vector2(0, -0.02), Vector2(0, 0.46), Vector2(-0.42, 0.24)], steel)
+			_poly(ci, c, s, [Vector2(0.42, -0.24), Vector2(0, -0.02), Vector2(0, 0.46), Vector2(0.42, 0.24)], steel.darkened(0.25))
+			_poly(ci, c, s, [Vector2(-0.42, 0.02), Vector2(0, 0.24), Vector2(0, 0.32), Vector2(-0.42, 0.1)], Color.html("#a9694a"))
+			_poly(ci, c, s, [Vector2(0.42, 0.02), Vector2(0, 0.24), Vector2(0, 0.32), Vector2(0.42, 0.1)], Color.html("#7a4a34"))
 		"avatar":
 			ci.draw_circle(c, s * 0.5, Color.html("#f4f1e8"))
 			ci.draw_colored_polygon(_ellipse(c + Vector2(0, -0.02) * s, s * 0.34, s * 0.26), Color.html("#17324a"))

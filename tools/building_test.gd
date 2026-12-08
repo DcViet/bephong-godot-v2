@@ -53,7 +53,7 @@ func _test_iso() -> void:
 func _test_catalog() -> void:
 	print("Danh mục & scene")
 	var all := BuildingCatalog.all()
-	_check(all.size() == 16, "đủ 16 định nghĩa (có %d)" % all.size())
+	_check(all.size() == 23, "đủ 23 định nghĩa: 16 của bộ gốc và 7 của phần mở rộng (có %d)" % all.size())
 	var scenes_ok := true
 	var art_ok := true
 	for d in all:
@@ -192,7 +192,7 @@ func _test_controller() -> void:
 	# Mọi công trình đều dựng được trên lưới rộng.
 	c.clear()
 	var big := BuildController.new()
-	big.grid_size = Vector2i(70, 6)
+	big.grid_size = Vector2i(4 * BuildingCatalog.all().size() + 4, 6)
 	big.handle_input = false
 	root.add_child(big)
 	await process_frame
@@ -202,4 +202,4 @@ func _test_controller() -> void:
 		if big.build_at(d, Vector2i(x, 0), 0, true) != null:
 			n += 1
 		x += 4
-	_check(n == 16, "cả 16 công trình đặt được và hoàn tất")
+	_check(n == BuildingCatalog.all().size() and n == 23, "cả %d công trình đặt được và hoàn tất" % n)

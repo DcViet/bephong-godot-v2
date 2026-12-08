@@ -1,10 +1,10 @@
 [gd_resource type="Resource" script_class="BuildingArt" format=3]
 
 [ext_resource type="Script" path="res://scripts/building/building_art.gd" id="1_2kv15"]
-[ext_resource type="Texture2D" path="res://assets/spaceport/forklift.png" id="2_rmpeu"]
+[ext_resource type="Texture2D" path="res://assets/mars2060/forklift.png" id="2_rmpeu"]
 
 [resource]
 script = ExtResource("1_2kv15")
 texture = ExtResource("2_rmpeu")
-art_scale = 0.49987
-anchor = Vector2(48, 101.76063)
+art_scale = 0.5
+anchor = Vector2(46.5, 48.760002)

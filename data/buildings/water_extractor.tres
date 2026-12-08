@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="BuildingDef" format=3]
+
+[ext_resource type="Resource" path="res://data/building_art/water_extractor.tres" id="1_fi2p5"]
+[ext_resource type="Script" path="res://scripts/building/building_def.gd" id="2_djjbc"]
+
+[resource]
+script = ExtResource("2_djjbc")
+id = &"water_extractor"
+display_name = "Trạm khai thác nước"
+description = "Khoan và lọc nước từ lòng đất."
+category = &"industry"
+footprint = Vector2i(3, 2)
+art = ExtResource("1_fi2p5")
+max_level = 3
+build_cost = 700
+upgrade_costs = PackedInt32Array(1100, 2200)
+upgrade_times = PackedFloat32Array(12, 18)
+level_stats = Array[Dictionary]([{
+"water_t": 2
+}, {
+"water_t": 5
+}, {
+"water_t": 9
+}])

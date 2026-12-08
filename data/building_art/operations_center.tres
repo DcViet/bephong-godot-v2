@@ -1,10 +1,10 @@
 [gd_resource type="Resource" script_class="BuildingArt" format=3]
 
 [ext_resource type="Script" path="res://scripts/building/building_art.gd" id="1_rtfpd"]
-[ext_resource type="Texture2D" path="res://assets/spaceport/operations_center.png" id="2_mfdn2"]
+[ext_resource type="Texture2D" path="res://assets/mars2060/operations_center.png" id="2_mfdn2"]
 
 [resource]
 script = ExtResource("1_rtfpd")
 texture = ExtResource("2_mfdn2")
-art_scale = 0.49987
-anchor = Vector2(234, 250.0425)
+art_scale = 0.5
+anchor = Vector2(245, 125)

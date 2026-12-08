@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="BuildingArt" format=3]
+
+[ext_resource type="Script" path="res://scripts/building/building_art.gd" id="1_hmhsy"]
+[ext_resource type="Texture2D" path="res://assets/mars2060/oxygen_fuel_plant.png" id="2_h2dy7"]
+
+[resource]
+script = ExtResource("1_hmhsy")
+texture = ExtResource("2_h2dy7")
+art_scale = 0.5
+anchor = Vector2(293, 166)

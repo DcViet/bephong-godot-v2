@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="BuildingArt" format=3]
+
+[ext_resource type="Script" path="res://scripts/building/building_art.gd" id="1_lat6g"]
+[ext_resource type="Texture2D" path="res://assets/mars2060/residential_habitat.png" id="2_jjlax"]
+
+[resource]
+script = ExtResource("1_lat6g")
+texture = ExtResource("2_jjlax")
+art_scale = 0.5
+anchor = Vector2(245, 125)

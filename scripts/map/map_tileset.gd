@@ -74,6 +74,14 @@ func has_template(template: int) -> bool:
 	return templates.has(template)
 
 
+## Số của mẫu ô có tên `template_name` (−1 nếu bộ ô không có).
+func template_named(template_name: String) -> int:
+	for k in templates:
+		if String((templates[k] as Dictionary).name) == template_name:
+			return int(k)
+	return -1
+
+
 func terrain_of(template: int) -> String:
 	return String((templates.get(template, {}) as Dictionary).get("terrain", ""))
 

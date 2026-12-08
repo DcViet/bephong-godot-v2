@@ -4,8 +4,11 @@ config_version=5
 [application]
 
 config/name="Bệ Phóng"
-config/description="Lái xe trong căn cứ, phóng tên lửa bằng tay, nhặt khoang hàng mang về và sưu tầm các khám phá từ không gian."
+config/description="Điều hành trạm vận tải vũ trụ: nhận đơn, lái xe chở kiện ra bệ, phóng tên lửa bằng tay tới các hành tinh."
 run/main_scene="res://scenes/main.tscn"
+boot_splash/bg_color=Color(0.14, 0.1, 0.09, 1)
+boot_splash/image="res://assets/mars2060/promo/loading.png"
+config/icon="res://assets/mars2060/app_icon.png"
 config/features=PackedStringArray("4.7")
 
 [autoload]
@@ -24,3 +27,9 @@ window/stretch/aspect="expand"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.345, 0.769, 0.8, 1)
+
+[importer_defaults]
+
+texture={
+"mipmaps/generate": true
+}

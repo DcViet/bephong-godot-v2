@@ -1,0 +1,467 @@
+{
+	"Actors": [
+		{
+			"Building": "control_tower",
+			"Facing": 0,
+			"Id": "Actor0",
+			"Key": "ctrl",
+			"Location": [
+				22.0,
+				22.0
+			],
+			"Owner": "Player",
+			"Size": [
+				2.0,
+				2.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "launch_pad",
+			"Facing": 0,
+			"Id": "Actor1",
+			"Key": "pad1",
+			"Location": [
+				25.0,
+				25.0
+			],
+			"Owner": "Player",
+			"Size": [
+				3.0,
+				3.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "launch_pad",
+			"Facing": 0,
+			"Id": "Actor2",
+			"Key": "pad2",
+			"Location": [
+				25.0,
+				20.0
+			],
+			"Owner": "Player",
+			"Size": [
+				3.0,
+				3.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "launch_pad",
+			"Facing": 0,
+			"Id": "Actor3",
+			"Key": "pad3",
+			"Location": [
+				20.0,
+				25.0
+			],
+			"Owner": "Player",
+			"Size": [
+				3.0,
+				3.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "workshop",
+			"Facing": 0,
+			"Id": "Actor4",
+			"Key": "shop",
+			"Location": [
+				20.0,
+				20.0
+			],
+			"Owner": "Player",
+			"Size": [
+				3.0,
+				2.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "hangar",
+			"Facing": 0,
+			"Id": "Actor5",
+			"Key": "asm",
+			"Location": [
+				28.0,
+				23.0
+			],
+			"Owner": "Player",
+			"Size": [
+				3.0,
+				3.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "communications_center",
+			"Facing": 0,
+			"Id": "Actor6",
+			"Key": "wx",
+			"Location": [
+				28.0,
+				20.0
+			],
+			"Owner": "Player",
+			"Size": [
+				2.0,
+				2.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "fuel_depot",
+			"Facing": 0,
+			"Id": "Actor7",
+			"Key": "fuel",
+			"Location": [
+				24.0,
+				28.0
+			],
+			"Owner": "Player",
+			"Size": [
+				3.0,
+				2.0
+			],
+			"Type": "slot"
+		},
+		{
+			"Building": "power_plant",
+			"Facing": 0,
+			"Id": "Actor8",
+			"Location": [
+				11.0,
+				18.0
+			],
+			"Owner": "Neutral",
+			"Size": [
+				3.0,
+				3.0
+			],
+			"Type": "building"
+		},
+		{
+			"Building": "storage_hangar",
+			"Facing": 0,
+			"Id": "Actor9",
+			"Key": "press",
+			"Location": [
+				11.0,
+				23.0
+			],
+			"Owner": "Neutral",
+			"Size": [
+				3.0,
+				3.0
+			],
+			"Type": "building"
+		},
+		{
+			"Building": "cargo_hub",
+			"Facing": 0,
+			"Id": "Actor10",
+			"Location": [
+				11.0,
+				28.0
+			],
+			"Owner": "Neutral",
+			"Size": [
+				3.0,
+				2.0
+			],
+			"Type": "building"
+		},
+		{
+			"Building": "research_lab",
+			"Facing": 0,
+			"Id": "Actor11",
+			"Location": [
+				18.0,
+				11.0
+			],
+			"Owner": "Neutral",
+			"Size": [
+				3.0,
+				3.0
+			],
+			"Type": "building"
+		},
+		{
+			"Building": "operations_center",
+			"Facing": 0,
+			"Id": "Actor12",
+			"Location": [
+				23.0,
+				12.0
+			],
+			"Owner": "Neutral",
+			"Size": [
+				3.0,
+				2.0
+			],
+			"Type": "building"
+		},
+		{
+			"Building": "defense_turret",
+			"Facing": 0,
+			"Id": "Actor13",
+			"Location": [
+				28.0,
+				12.0
+			],
+			"Owner": "Neutral",
+			"Size": [
+				2.0,
+				2.0
+			],
+			"Type": "building"
+		},
+		{
+			"Building": "space_shuttle",
+			"Facing": 0,
+			"Id": "Actor14",
+			"Location": [
+				35.0,
+				22.0
+			],
+			"Owner": "Neutral",
+			"Size": [
+				3.0,
+				2.0
+			],
+			"Type": "building"
+		},
+		{
+			"Building": "communications_satellite",
+			"Facing": 0,
+			"Id": "Actor15",
+			"Location": [
+				22.0,
+				35.0
+			],
+			"Owner": "Neutral",
+			"Size": [
+				2.0,
+				2.0
+			],
+			"Type": "building"
+		},
+		{
+			"Facing": 0,
+			"Heaps": 18,
+			"Id": "Actor16",
+			"Key": "z1",
+			"Level": 1,
+			"Location": [
+				11.0,
+				11.0
+			],
+			"Name": "Khu kho bãi",
+			"Owner": "Neutral",
+			"Size": [
+				5.0,
+				22.0
+			],
+			"Type": "salvage_zone"
+		},
+		{
+			"Facing": 0,
+			"Heaps": 18,
+			"Id": "Actor17",
+			"Key": "z2",
+			"Level": 2,
+			"Location": [
+				17.0,
+				11.0
+			],
+			"Name": "Khu nghiên cứu",
+			"Owner": "Neutral",
+			"Size": [
+				22.0,
+				5.0
+			],
+			"Type": "salvage_zone"
+		},
+		{
+			"Facing": 0,
+			"Heaps": 20,
+			"Id": "Actor18",
+			"Key": "z3",
+			"Level": 3,
+			"Location": [
+				34.0,
+				17.0
+			],
+			"Name": "Khu đường băng",
+			"Owner": "Neutral",
+			"Size": [
+				5.0,
+				22.0
+			],
+			"Type": "salvage_zone"
+		},
+		{
+			"Facing": 0,
+			"Heaps": 20,
+			"Id": "Actor19",
+			"Key": "z4",
+			"Level": 4,
+			"Location": [
+				11.0,
+				34.0
+			],
+			"Name": "Khu ăng-ten",
+			"Owner": "Neutral",
+			"Size": [
+				22.0,
+				5.0
+			],
+			"Type": "salvage_zone"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor20",
+			"Location": [
+				29.0,
+				27.0
+			],
+			"Owner": "Neutral",
+			"Scale": 1.2,
+			"Size": [
+				1.0,
+				1.0
+			],
+			"Sprite": "forklift",
+			"Type": "sprite"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor21",
+			"Location": [
+				30.0,
+				28.0
+			],
+			"Owner": "Neutral",
+			"Scale": 0.44,
+			"Size": [
+				1.0,
+				1.0
+			],
+			"Sprite": "crates/freight_container",
+			"Type": "sprite"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor22",
+			"Location": [
+				31.0,
+				28.0
+			],
+			"Owner": "Neutral",
+			"Scale": 0.36,
+			"Size": [
+				1.0,
+				1.0
+			],
+			"Sprite": "crates/standard_crate",
+			"Type": "sprite"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor23",
+			"Location": [
+				19.0,
+				29.0
+			],
+			"Owner": "Neutral",
+			"Scale": 0.44,
+			"Size": [
+				1.0,
+				1.0
+			],
+			"Sprite": "crates/freight_container",
+			"Type": "sprite"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor24",
+			"Location": [
+				19.0,
+				30.0
+			],
+			"Owner": "Neutral",
+			"Scale": 0.36,
+			"Size": [
+				1.0,
+				1.0
+			],
+			"Sprite": "crates/thermal_crate",
+			"Type": "sprite"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor25",
+			"Location": [
+				32.0,
+				29.0
+			],
+			"Owner": "Neutral",
+			"Scale": 1.3,
+			"Size": [
+				1.0,
+				1.0
+			],
+			"Sprite": "tanker_rover_se",
+			"Type": "sprite"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor26",
+			"Location": [
+				17.0,
+				22.0
+			],
+			"Owner": "Neutral",
+			"Scale": 1.3,
+			"Size": [
+				1.0,
+				1.0
+			],
+			"Sprite": "crew_rover_se",
+			"Type": "sprite"
+		},
+		{
+			"Facing": 0,
+			"Id": "Actor27",
+			"Location": [
+				23.0,
+				32.0
+			],
+			"Owner": "Neutral",
+			"Scale": 1.3,
+			"Size": [
+				1.0,
+				1.0
+			],
+			"Sprite": "mining_rover_se",
+			"Type": "sprite"
+		}
+	],
+	"Author": "Bệ Phóng",
+	"Bounds": [
+		11,
+		11,
+		28,
+		28
+	],
+	"MapFormat": 1,
+	"MapSize": [
+		50,
+		50
+	],
+	"Tileset": "MARS",
+	"Title": "Bãi đất đỏ"
+}

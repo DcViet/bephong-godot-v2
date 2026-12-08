@@ -1,23 +1,35 @@
 class_name UIKit
 extends RefCounted
-## Bộ giao diện kiểu "Creatures of the Deep": cảnh chiếm trọn màn hình, HUD là các ô bo tròn mờ (kính) chữ trắng,
-## nút tròn, thẻ nổi màu kem bo góc lớn, nút bấm dày có đáy đậm.
+## Bộ giao diện: cảnh chiếm trọn màn hình, HUD là các ô bo tròn mờ (kính) chữ trắng, nút tròn,
+## thẻ nổi màu ngà bo góc lớn, nút bấm dày có đáy đậm. (Cách tổ chức học theo "Creatures of the Deep".)
+##
+## Bảng màu lấy từ năm ô màu của bộ hình MARS 2060 (style_master_pbr.png): trắng ngà #f2f0ec, xám kim loại #b4b7bb,
+## than #4b4d52, xanh đậm #1c3d52, cam gỉ #c8623c. Quy ước dùng:
+##   cam (IGNITE)       chỉ cho việc chính của màn hình: PHÓNG, nút hành động giữa dưới
+##   xanh đậm (ACCENT)  nút trong danh sách (Nhận, Lấy, Chất) và thanh tiến độ
+##   xanh lá, đỏ, vàng  chỉ để báo trạng thái (xong, hỏng, sắp hết hạn), không dùng làm màu nút
+static var GLASS := Color(0.07, 0.16, 0.22, 0.68)        # nền các ô HUD nổi trên cảnh
+static var GLASS_HI := Color(0.09, 0.2, 0.27, 0.88)
+static var CARD := Color.html("#f4f1ea")
+static var CARD2 := Color.html("#e6e1d6")
+static var LINE := Color.html("#cdc6b8")
+static var INK := Color.html("#1a3546")
+static var MUTE := Color.html("#6b7780")
+static var ACCENT := Color.html("#2c7fa0")
+static var ACCENT_DARK := Color.html("#1c5871")
+static var IGNITE := Color.html("#dd6a35")
+static var IGNITE_DARK := Color.html("#a8471f")
+static var GOOD := Color.html("#4fae5f")
+static var GOOD_DARK := Color.html("#35803f")
+static var BAD := Color.html("#d4503c")
+static var WARN := Color.html("#d99a1f")
+static var STEEL := Color.html("#b4b7bb")
+static var URGENT := Color(0.6, 0.2, 0.13, 0.92)         # nền ô HUD khi có việc gấp
+static var SHADOW := Color(0.04, 0.09, 0.12, 0.35)
 
-static var GLASS := Color(0.04, 0.13, 0.22, 0.58)        # nền các ô HUD nổi trên cảnh
-static var GLASS_HI := Color(0.08, 0.2, 0.32, 0.78)
-static var CARD := Color.html("#fbf7ec")
-static var CARD2 := Color.html("#efe8d4")
-static var LINE := Color.html("#d9cfb4")
-static var INK := Color.html("#17324a")
-static var MUTE := Color.html("#6d8296")
-static var ACCENT := Color.html("#2f9be0")
-static var IGNITE := Color.html("#ff9d1c")
-static var IGNITE_DARK := Color.html("#d4720a")
-static var GOOD := Color.html("#5cc644")
-static var GOOD_DARK := Color.html("#3d9a2b")
-static var BAD := Color.html("#e5533d")
-static var WARN := Color.html("#e0a020")
-static var SHADOW := Color(0.02, 0.08, 0.16, 0.35)
+## Phông chữ: Exo 2 (giấy phép OFL, file và giấy phép ở res://assets/fonts/), phông biến thiên theo độ đậm.
+const FONT_PATH := "res://assets/fonts/Exo2.ttf"
+const TAG_WGHT := 2003265652    # thẻ trục "wght" của phông biến thiên
 
 static var _theme: Theme
 static var _bold: Font
@@ -49,22 +61,33 @@ static func chunky(bg: Color, dark: Color, depth: int, radius: int = 16, mh: int
 	return sb
 
 
-## Chữ đậm dùng chung (làm đậm phông mặc định để máy tính và bản web hiện giống nhau).
+## Exo 2 ở độ đậm `weight`; ký tự nào Exo 2 không có thì lấy ở phông mặc định của Godot.
+## Thiếu file phông thì lùi về phông mặc định tô đậm `embolden`, để công cụ và test vẫn chạy.
+static func _face(weight: int, embolden: float) -> Font:
+	var fv := FontVariation.new()
+	var base: Font = load(FONT_PATH) if ResourceLoader.exists(FONT_PATH) else null
+	if base != null:
+		var fallbacks: Array[Font] = [ThemeDB.fallback_font]
+		fv.base_font = base
+		fv.variation_opentype = {TAG_WGHT: weight}
+		fv.fallbacks = fallbacks
+	else:
+		fv.base_font = ThemeDB.fallback_font
+		fv.variation_embolden = embolden
+	return fv
+
+
+## Chữ đậm dùng chung: tiêu đề, số, nút.
 static func bold() -> Font:
 	if _bold == null:
-		var fv := FontVariation.new()
-		fv.base_font = ThemeDB.fallback_font
-		fv.variation_embolden = 0.75
-		_bold = fv
+		_bold = _face(700, 0.75)
 	return _bold
 
 
+## Chữ thường: câu mô tả, ghi chú.
 static func regular() -> Font:
 	if _regular == null:
-		var fv := FontVariation.new()
-		fv.base_font = ThemeDB.fallback_font
-		fv.variation_embolden = 0.25
-		_regular = fv
+		_regular = _face(500, 0.25)
 	return _regular
 
 
@@ -84,7 +107,7 @@ static func _button_var(t: Theme, name: String, bg: Color, dark: Color, fg: Colo
 	pressed.content_margin_top = mv + 3
 	pressed.content_margin_bottom = mv + 1
 	t.set_stylebox("pressed", name, pressed)
-	t.set_stylebox("disabled", name, chunky(Color.html("#c9cfd6"), Color.html("#a3acb6"), 4, radius, mh, mv))
+	t.set_stylebox("disabled", name, chunky(Color.html("#c9ccd0"), Color.html("#a6aaae"), 4, radius, mh, mv))
 	t.set_stylebox("focus", name, StyleBoxEmpty.new())
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		t.set_color(c, name, fg)
@@ -113,17 +136,17 @@ static func build_theme() -> Theme:
 
 	_button_var(t, "Button", CARD2, LINE, INK, 15)
 	_button_var(t, "Ghost", CARD2, LINE, INK, 15)
-	_button_var(t, "Primary", GOOD, GOOD_DARK, Color.WHITE, 17)
+	_button_var(t, "Primary", ACCENT, ACCENT_DARK, Color.WHITE, 17)
 	_button_var(t, "Ignite", IGNITE, IGNITE_DARK, Color.WHITE, 22, 22, 26, 12)
-	_button_var(t, "Blue", ACCENT, Color.html("#1f73ab"), Color.WHITE, 15)
+	_button_var(t, "Blue", Color.html("#3d6aa3"), Color.html("#294a78"), Color.WHITE, 15)
 	_button_var(t, "Tab", CARD2, LINE, MUTE, 13, 12, 12, 6)
-	_button_var(t, "TabOn", INK, Color.html("#0c1d2c"), Color.WHITE, 13, 12, 12, 6)
+	_button_var(t, "TabOn", INK, Color.html("#0e2230"), Color.WHITE, 13, 12, 12, 6)
 
 	t.set_stylebox("panel", "PanelContainer", flat(CARD, Color(0, 0, 0, 0), 0, 22, 18, 16, 10))
 	t.set_type_variation("Glass", "PanelContainer")
 	t.set_stylebox("panel", "Glass", flat(GLASS, Color(0, 0, 0, 0), 0, 18, 12, 6))
 	t.set_type_variation("Row", "PanelContainer")
-	t.set_stylebox("panel", "Row", flat(Color.WHITE, LINE, 2, 16, 12, 10))
+	t.set_stylebox("panel", "Row", flat(Color.html("#fcfbf8"), LINE, 2, 16, 12, 10))
 	t.set_type_variation("RowDim", "PanelContainer")
 	t.set_stylebox("panel", "RowDim", flat(CARD2, LINE, 2, 16, 12, 10))
 
@@ -155,6 +178,7 @@ static func btn(text: String, variation: String, cb: Callable, disabled: bool = 
 		b.theme_type_variation = variation
 	b.disabled = disabled
 	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(Sfx.play.bind("tap"))
 	if cb.is_valid():
 		b.pressed.connect(cb)
 	return b

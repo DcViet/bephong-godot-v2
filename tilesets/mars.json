@@ -1,0 +1,29 @@
+{
+	"General": {
+		"Name": "Đất đỏ (bộ hình Bệ Phóng · MARS 2060)",
+		"Id": "MARS",
+		"TileDir": "res://assets/mars2060/tiles/",
+		"PropDir": "res://assets/mars2060/",
+		"TileSize": [132, 101],
+		"TopVertex": [65.5, 28.0],
+		"FaceSize": [131.0, 64.0],
+		"Cleared": [5]
+	},
+	"Terrain": {
+		"Road": {"Color": "676968", "Curb": false},
+		"Panel": {"Color": "a57c63", "Curb": false},
+		"Regolith": {"Color": "b68b70", "Curb": false},
+		"Rock": {"Color": "a98067", "Curb": false}
+	},
+	"Templates": {
+		"0": {"Name": "road_x", "Terrain": "Road", "Image": "road_se.png"},
+		"1": {"Name": "road_y", "Terrain": "Road", "Image": "road_sw.png"},
+		"2": {"Name": "intersection", "Terrain": "Road", "Image": "junction.png"},
+		"3": {"Name": "crosswalk_x", "Terrain": "Road", "Image": "crossing_se.png"},
+		"4": {"Name": "crosswalk_y", "Terrain": "Road", "Image": "crossing_sw.png"},
+		"5": {"Name": "panel", "Terrain": "Panel", "Image": "panel.png"},
+		"6": {"Name": "regolith", "Terrain": "Regolith", "Image": "regolith.png"},
+		"7": {"Name": "rocky", "Terrain": "Rock", "Image": "rocky.png"}
+	},
+	"Props": {}
+}

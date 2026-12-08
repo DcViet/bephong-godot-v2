@@ -38,6 +38,7 @@ static func make(icon_name: String, d: float = 54.0, fill_col: Color = UIKit.GLA
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS    # biểu tượng là ảnh lớn thu nhỏ
 	mouse_entered.connect(func() -> void:
 		_hover = true
 		queue_redraw())
@@ -55,6 +56,7 @@ func _gui_input(event: InputEvent) -> void:
 		_down = true
 	elif _down:
 		_down = false
+		Sfx.play("tap")
 		pressed.emit()
 	queue_redraw()
 	accept_event()

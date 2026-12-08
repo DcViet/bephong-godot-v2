@@ -27,7 +27,7 @@ func _ready() -> void:
 
 	var badge := ""
 	if bool(entry.get("new", false)):
-		badge = "KHÁM PHÁ MỚI!"
+		badge = "MẪU VẬT MỚI!"
 	elif bool(entry.get("record", false)):
 		badge = "KỶ LỤC MỚI!"
 	if badge != "":
@@ -46,7 +46,7 @@ func _ready() -> void:
 	nm.add_theme_font_size_override("font_size", 26)
 	_box.add_child(nm)
 
-	var tg := UIKit.tag(GameData.rarity_name(int(it.rarity)) + " · " + String(GameData.dest(String(entry.dest)).name), _col)
+	var tg := UIKit.tag(GameData.rarity_name(int(it.rarity)) + " · " + String(GameData.planet(String(entry.dest)).name), _col)
 	tg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_box.add_child(tg)
 
@@ -57,7 +57,7 @@ func _ready() -> void:
 	stats.add_child(UIKit.pill("star", "+%d" % int(entry.get("xp", 0)))[0])
 	_box.add_child(stats)
 
-	var ok := UIKit.btn("Chất lên xe", "Primary", _close)
+	var ok := UIKit.btn("Cất vào bộ sưu tập", "Primary", _close)
 	ok.custom_minimum_size = Vector2(200, 0)
 	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_box.add_child(ok)

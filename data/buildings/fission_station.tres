@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="BuildingDef" format=3]
+
+[ext_resource type="Resource" path="res://data/building_art/fission_station.tres" id="1_1kqy5"]
+[ext_resource type="Script" path="res://scripts/building/building_def.gd" id="2_g55lc"]
+
+[resource]
+script = ExtResource("2_g55lc")
+id = &"fission_station"
+display_name = "Trạm điện phân hạch"
+description = "Cấp điện cho nơi thiếu nắng."
+category = &"industry"
+footprint = Vector2i(3, 3)
+art = ExtResource("1_1kqy5")
+max_level = 3
+build_cost = 1200
+build_time = 14.0
+upgrade_costs = PackedInt32Array(1800, 3600)
+upgrade_times = PackedFloat32Array(16, 24)
+level_stats = Array[Dictionary]([{
+"power_mw": 30
+}, {
+"power_mw": 60
+}, {
+"power_mw": 100
+}])

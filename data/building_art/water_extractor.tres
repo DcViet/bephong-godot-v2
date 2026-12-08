@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="BuildingArt" format=3]
+
+[ext_resource type="Script" path="res://scripts/building/building_art.gd" id="1_p0cam"]
+[ext_resource type="Texture2D" path="res://assets/mars2060/water_extractor.png" id="2_lolih"]
+
+[resource]
+script = ExtResource("1_p0cam")
+texture = ExtResource("2_lolih")
+art_scale = 0.5
+anchor = Vector2(245, 174)

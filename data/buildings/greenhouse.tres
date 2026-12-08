@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="BuildingDef" format=3]
+
+[ext_resource type="Resource" path="res://data/building_art/greenhouse.tres" id="1_cf54p"]
+[ext_resource type="Script" path="res://scripts/building/building_def.gd" id="2_i2j61"]
+
+[resource]
+script = ExtResource("2_i2j61")
+id = &"greenhouse"
+display_name = "Nhà kính"
+description = "Trồng cây trong khoang kín."
+category = &"industry"
+footprint = Vector2i(3, 2)
+art = ExtResource("1_cf54p")
+max_level = 3
+build_cost = 600
+upgrade_costs = PackedInt32Array(1000, 2000)
+upgrade_times = PackedFloat32Array(12, 18)
+level_stats = Array[Dictionary]([{
+"food_t": 1
+}, {
+"food_t": 2
+}, {
+"food_t": 4
+}])

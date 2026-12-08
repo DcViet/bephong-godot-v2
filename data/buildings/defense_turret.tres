@@ -6,9 +6,8 @@
 [resource]
 script = ExtResource("2_qqsqk")
 id = &"defense_turret"
-display_name = "Tháp phòng thủ"
-description = "Bảo vệ bãi phóng khỏi mối đe dọa."
-category = &"defense"
+display_name = "Trạm quan trắc"
+description = "Theo dõi thời tiết và bầu trời quanh bãi phóng."
 art = ExtResource("1_qrhpq")
 max_level = 3
 build_cost = 500
@@ -16,9 +15,9 @@ build_time = 8.0
 upgrade_costs = PackedInt32Array(900, 1700)
 upgrade_times = PackedFloat32Array(10, 14)
 level_stats = Array[Dictionary]([{
-"damage": 10
+"range_km": 10
 }, {
-"damage": 22
+"range_km": 22
 }, {
-"damage": 40
+"range_km": 40
 }])

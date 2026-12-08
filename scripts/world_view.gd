@@ -11,25 +11,30 @@ signal near_changed(key: String)                        # trạm đang đứng c
 signal arrived(key: String)                             # xe vừa tới cửa trạm sau khi người chơi chạm vào trạm đó
 signal drop_reached(id: int)                            # xe vừa tới chỗ một khoang hàng
 signal launch_finished(desc: Dictionary, success: bool)
+signal gather_tick(id: int)                             # xe vừa gom xong một tải ở đống `id` (main.gd gọi Game.gather)
+signal blocked(msg: String)                             # người chơi chạm vào thứ chưa làm được (khu chưa mở, thùng đầy)
 
 const TW := 96.0
 const TH := 48.0
 const COUNT := 2.4                 # giây đếm ngược
 const ROVER_SPEED := 5.5           # ô / giây
 const DROP_FALL := 1.6             # giây khoang hàng rơi dù
-const SPRITE_DIR := "res://assets/spaceport/"
-# Đáy giữa của tên lửa trong ảnh launch_pad_rocket.png (render_meta.json, khoá "pivot").
-const ROCKET_PIVOT := Vector2(282.0, 632.0)
+const ROVER_K := 1.55              # xe vẽ to hơn tỉ lệ công trình một chút cho dễ thấy
+const DROP_K := 1.6                # khoang hồi về cũng vậy
+const DERELICT_TINT := Color(0.52, 0.44, 0.38)    # màu nhân lên ảnh công trình bỏ hoang
 
 ## Trạm (công trình có chức năng) → khoá chỗ đặt trong bản đồ.
-const STATIONS := {"pad": "pad1", "quest": "ctrl", "shop": "shop", "sell": "asm"}
-const STATION_ICON := {"pad": "rocket", "quest": "flag", "shop": "wrench", "sell": "coin"}
-const STATION_NAME := {"pad": "Bệ phóng", "quest": "Đài chỉ huy", "shop": "Xưởng", "sell": "Kho hàng"}
+## "press" (Trạm ép, BPL-R14) không phải chỗ đặt trong sân mà là một công trình làm cảnh có khoá "press" ở ngoài bãi;
+## bản đồ không có công trình đó thì trạm này không tồn tại.
+const STATIONS := {"pad": "pad1", "quest": "ctrl", "shop": "shop", "sell": "asm", "press": "press"}
+const STATION_ICON := {"pad": "rocket", "quest": "flag", "shop": "wrench", "sell": "box", "press": "cube"}
+const STATION_NAME := {"pad": "Bệ phóng", "quest": "Đài chỉ huy", "shop": "Xưởng", "sell": "Kho hàng", "press": "Trạm ép"}
 ## Công trình chỉ để làm cảnh.
 const DECOR := ["wx", "fuel"]
+## Kiểu actor của bản đồ → hàm vẽ. "building" là công trình làm cảnh (ảnh trong danh mục công trình), "sprite" là một ảnh lẻ của bộ hình.
 const ACTOR_DRAW := {"tree": "_draw_prop", "lamp": "_draw_prop", "barrier": "_draw_prop", "car": "_draw_car", "wreck": "_draw_wreck",
-	"shed": "_draw_shed", "cbuilding": "_draw_cbuilding"}
-const BLOCKING := ["tree", "lamp", "barrier", "shed"]
+	"shed": "_draw_shed", "cbuilding": "_draw_cbuilding", "building": "_draw_scenery", "sprite": "_draw_sprite_actor"}
+const BLOCKING := ["tree", "lamp", "barrier", "shed", "building", "sprite"]
 
 var desc: Dictionary = {}
 var running: bool = false
@@ -39,7 +44,8 @@ var auto_pilot: bool = false
 
 var _t := 0.0
 var _map: GameMap
-var _lot := Rect2i()
+var _lot := Rect2i()                 # sân căn cứ (vùng đã lát tấm): khoang hồi về chỉ rơi trong sân
+var _walk := Rect2i()                # vùng xe đi được: cả khung nhìn bản đồ nếu bản đồ có bãi phế liệu (BPL-R7), không thì chỉ là sân
 var _eff := Rect2()
 var _astar := AStarGrid2D.new()
 var _doors: Dictionary = {}          # trạm → ô cửa (Vector2i)
@@ -48,7 +54,15 @@ var _rover := Vector2.ZERO           # vị trí xe trên lưới
 var _path: Array[Vector2] = []
 var _goal_station := ""
 var _goal_drop := -1
-var _flip := false
+var _goal_heap := -1                 # đống phế liệu xe đang chạy tới để gom
+var _gather_id := -1                 # đống đang gom (−1 = không gom)
+var _gather_t := 0.0
+var _heap_solid: Dictionary = {}     # ô đang bị một đống phế liệu chiếm (đã đánh dấu trong lưới tìm đường)
+var _key_building: Dictionary = {}   # khoá của công trình làm cảnh có chức năng → id công trình trong danh mục
+var _floats: Array = []              # chữ bay lên trên cảnh: {g: Vector2, life, text}
+var _door_f := 0.0                   # cửa Kho hàng đang mở tới khung hình nào (0 = đóng, 11 = mở hết)
+var _flip := false                   # xe quay sang trái màn hình (lật ngang ảnh)
+var _face_up := false                # xe quay về phía sau màn hình (dùng ảnh nhìn từ đuôi xe)
 var _moving := false
 var _near := ""
 var _drop_age: Dictionary = {}
@@ -85,9 +99,7 @@ var _boom: Array = []
 var _rng := RandomNumberGenerator.new()
 
 var _tex_pad: Texture2D
-var _tex_rocket: Texture2D
 var _art_pad: BuildingArt
-var _art_rover: BuildingArt
 var _font: Font
 var _glass: StyleBoxFlat
 var _track: StyleBoxFlat
@@ -104,17 +116,23 @@ func _ready() -> void:
 	var sr := _map.stage_rect(GameMap.STAGES - 1)
 	_lot = Rect2i(Vector2i(sr.position), Vector2i(sr.size))
 	_eff = Rect2(_lot)
+	_walk = _lot if _map.actors_of("salvage_zone").is_empty() else _map.bounds
 	for k in _map.slot_keys():
 		_rects[String(k)] = _map.slot(String(k))
-	_tex_pad = load(SPRITE_DIR + "launch_pad_empty.png")
-	_tex_rocket = load(SPRITE_DIR + "launch_pad_rocket.png")
-	_art_pad = BuildingCatalog.get_def(&"launch_pad").art
-	_art_rover = BuildingCatalog.get_def(&"utility_rover").art
+	for a in _map.actors_of("building"):
+		var key := String(a.get("Key", ""))
+		if key != "":
+			_rects[key] = Rect2(a.Location as Vector2, a.get("Size", Vector2.ONE) as Vector2)
+			_key_building[key] = String(a.get("Building", ""))
+	_tex_pad = Art.tex("launch_pad_empty")
+	_art_pad = BuildingCatalog.get_def(&"launch_pad").art    # ảnh bệ trống cùng khung, cùng mốc đặt với ảnh này
 	_font = UIKit.bold()
 	_glass = UIKit.flat(UIKit.GLASS, Color(0, 0, 0, 0), 0, 18)
 	_track = UIKit.flat(Color(1, 1, 1, 0.16), Color(0, 0, 0, 0), 0, 8)
 	_chip = UIKit.flat(UIKit.GLASS_HI, Color(0, 0, 0, 0), 0, 11)
 	_build_grid()
+	_sync_heaps()
+	Game.changed.connect(_sync_heaps)
 	var start: Vector2i = _doors.get("pad", _lot.position)
 	_rover = Vector2(start) + Vector2(0.5, 0.5)
 	_cam = _iso(_rover.x, _rover.y)
@@ -126,9 +144,9 @@ func _ready() -> void:
 
 # ======================= Lưới đi lại =======================
 
-## Lưới ô trong khu đất: ô của công trình và của cây, đèn, rào thì xe không đi vào được.
+## Lưới ô của vùng xe đi được: ô của công trình và của cây, đèn, rào thì xe không đi vào được.
 func _build_grid() -> void:
-	_astar.region = _lot
+	_astar.region = _walk
 	_astar.cell_size = Vector2.ONE
 	_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_astar.update()
@@ -149,16 +167,32 @@ func _build_grid() -> void:
 			for y in range(floori(g.y), maxi(floori(g.y) + 1, ceili(g.y + sz.y))):
 				_solid(Vector2i(x, y))
 	for st in STATIONS:
-		_doors[st] = _find_door(_rects.get(STATIONS[st], Rect2(_lot.position, Vector2.ONE)))
+		if _rects.has(STATIONS[st]):
+			_doors[st] = _find_door(_rects[STATIONS[st]])
 
 
 func _solid(c: Vector2i) -> void:
-	if _lot.has_point(c):
+	if _walk.has_point(c):
 		_astar.set_point_solid(c, true)
 
 
 func _free(c: Vector2i) -> bool:
-	return _lot.has_point(c) and not _astar.is_point_solid(c)
+	return _walk.has_point(c) and not _astar.is_point_solid(c)
+
+
+## Đống phế liệu là vật cản; danh sách đống đổi theo ván chơi (gom hết thì mất, sang ngày thì sinh thêm) nên đồng bộ mỗi khi Game đổi.
+func _sync_heaps() -> void:
+	var now: Dictionary = {}
+	for h in Game.s.get("heaps", []):
+		now[Vector2i(int(h.x), int(h.y))] = true
+	for c in _heap_solid.keys():
+		if not now.has(c):
+			_astar.set_point_solid(c, false)
+			_heap_solid.erase(c)
+	for c in now:
+		if not _heap_solid.has(c) and _walk.has_point(c):
+			_astar.set_point_solid(c, true)
+			_heap_solid[c] = true
 
 
 ## Ô cửa của một công trình: ô trống sát cạnh trước (phía gần camera), gần giữa cạnh nhất.
@@ -184,7 +218,7 @@ func _find_door(r: Rect2) -> Vector2i:
 
 ## Ô đi được gần điểm lưới `g` nhất.
 func _nearest_free(g: Vector2) -> Vector2i:
-	var c0 := Vector2i(clampi(floori(g.x), _lot.position.x, _lot.end.x - 1), clampi(floori(g.y), _lot.position.y, _lot.end.y - 1))
+	var c0 := Vector2i(clampi(floori(g.x), _walk.position.x, _walk.end.x - 1), clampi(floori(g.y), _walk.position.y, _walk.end.y - 1))
 	if _free(c0):
 		return c0
 	var best := c0
@@ -214,6 +248,7 @@ func is_moving() -> bool:
 
 
 func _drive_to(cell: Vector2i) -> bool:
+	_stop_gather()
 	var from := _nearest_free(_rover)
 	var ids := _astar.get_id_path(from, cell)
 	_path.clear()
@@ -231,6 +266,7 @@ func go_station(key: String) -> void:
 	if not _doors.has(key) or running:
 		return
 	_goal_drop = -1
+	_goal_heap = -1
 	var door: Vector2i = _doors[key]
 	if rover_cell() == door and _path.is_empty():
 		arrived.emit(key)
@@ -245,10 +281,91 @@ func go_drop(id: int) -> void:
 	if d.is_empty() or running:
 		return
 	_goal_station = ""
+	_goal_heap = -1
 	_goal_drop = id
 	_drop_cool.erase(id)
 	if not _drive_to(Vector2i(int(d.x), int(d.y))):
 		_goal_drop = -1
+
+
+## Lái xe tới cạnh một đống phế liệu rồi tự gom từng tải (BPL-R11). Khu chưa mở hoặc thùng đầy thì phát `blocked` kèm lý do.
+func go_heap(id: int) -> bool:
+	if running:
+		return false
+	var why := Game.gather_block(id)
+	if why != "":
+		blocked.emit(why)
+		return false
+	var h := Game.heap_by_id(id)
+	var hc := Vector2i(int(h.x), int(h.y))
+	# Chọn ô kề cạnh đống mà đường đi từ xe tới đó ngắn nhất.
+	var from := _nearest_free(_rover)
+	var best := Vector2i(-1, -1)
+	var best_len := 1.0e9
+	for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+		var c: Vector2i = hc + (d as Vector2i)
+		if not _free(c):
+			continue
+		var ids := _astar.get_id_path(from, c)
+		if ids.is_empty():
+			continue
+		if float(ids.size()) < best_len:
+			best_len = float(ids.size())
+			best = c
+	if best.x < 0:
+		return false
+	_goal_station = ""
+	_goal_drop = -1
+	if rover_cell() == best and _path.is_empty():
+		_start_gather(id)
+		return true
+	if not _drive_to(best):
+		return false
+	_goal_heap = id
+	return true
+
+
+func is_gathering() -> bool:
+	return _gather_id >= 0
+
+
+func _start_gather(id: int) -> void:
+	var h := Game.heap_by_id(id)
+	if h.is_empty() or Game.gather_block(id) != "":
+		return
+	_gather_id = id
+	_gather_t = 0.0
+	# Quay đầu xe về phía đống.
+	var dir := Vector2(float(h.x) + 0.5, float(h.y) + 0.5) - _rover
+	if absf(dir.x - dir.y) > 0.05:
+		_flip = (dir.x - dir.y) < 0.0
+	if absf(dir.x + dir.y) > 0.05:
+		_face_up = (dir.x + dir.y) < 0.0
+
+
+func _stop_gather() -> void:
+	_gather_id = -1
+	_gather_t = 0.0
+
+
+## Mỗi GATHER_SECONDS xe gom xong một tải: phát `gather_tick` cho main.gd đổi trạng thái, rồi xem còn gom tiếp được không.
+func _step_gather(dt: float) -> void:
+	if _gather_id < 0 or _moving:
+		return
+	_gather_t += dt
+	if _gather_t < GameData.GATHER_SECONDS:
+		return
+	_gather_t = 0.0
+	var id := _gather_id
+	var h := Game.heap_by_id(id)
+	if not h.is_empty():
+		_floats.append({"g": Vector2(float(h.x) + 0.5, float(h.y) + 0.5), "life": 1.0, "text": "+1"})
+	gather_tick.emit(id)
+	var why := Game.gather_block(id)
+	if why != "":
+		_stop_gather()
+		if not Game.heap_by_id(id).is_empty():
+			blocked.emit(why)    # đống còn mà phải dừng: thùng xe đã đầy
 
 
 ## Chọn ô cho khoang hàng rơi xuống: ô trống, cách xe ít nhất 3 ô, không trùng cửa trạm hay khoang hàng khác.
@@ -298,6 +415,17 @@ func _gui_input(event: InputEvent) -> void:
 		if sp.distance_to(mb.position) < maxf(44.0 * _sc, 34.0):
 			go_drop(int(d.id))
 			return
+	# Bong bóng biểu tượng nổi trên cửa trạm cũng là chỗ chạm của trạm đó.
+	for st in _doors:
+		if _marker_pos(st).distance_to(mb.position) < 24.0:
+			go_station(String(st))
+			return
+	# Đống phế liệu: chạm vào thì xe ra gom.
+	for h in Game.s.get("heaps", []):
+		var hp := _s(_iso(float(h.x) + 0.5, float(h.y) + 0.5, 12.0))
+		if hp.distance_to(mb.position) < maxf(30.0 * _sc, 24.0):
+			go_heap(int(h.id))
+			return
 	# Trạm nào có khung ảnh chứa điểm chạm; trùng nhau thì lấy cái đứng trước (gần camera hơn).
 	var best := ""
 	var bd := -1.0e9
@@ -310,6 +438,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	_goal_station = ""
 	_goal_drop = -1
+	_goal_heap = -1
 	var g := IsoGrid.world_to_grid((mb.position - Vector2(_ox, _oy)) / _sc)
 	_drive_to(_nearest_free(g))
 
@@ -340,6 +469,12 @@ func _process(delta: float) -> void:
 		_step(delta * time_scale)
 	else:
 		_move_rover(delta)
+		_step_gather(delta)
+	# Cửa Kho hàng mở dần khi xe đứng ở cửa, đóng lại khi xe đi.
+	_door_f = move_toward(_door_f, 11.0 if _near == "sell" else 0.0, delta * 10.0)
+	for q in _floats:
+		q.life -= delta * 1.1
+	_floats = _floats.filter(func(q: Dictionary) -> bool: return q.life > 0.0)
 
 	# Camera bám xe; lúc phóng thì bám bệ và đi lên theo tên lửa.
 	var tgt := _iso(_rover.x, _rover.y)
@@ -363,7 +498,7 @@ func _process(delta: float) -> void:
 func _move_rover(dt: float) -> void:
 	var was := _moving
 	_moving = not _path.is_empty()
-	var remain := ROVER_SPEED * dt
+	var remain := ROVER_SPEED * Game.rover_speed_mult() * dt
 	while remain > 0.0 and not _path.is_empty():
 		var d: Vector2 = _path[0] - _rover
 		var dist := d.length()
@@ -374,10 +509,14 @@ func _move_rover(dt: float) -> void:
 		else:
 			var dir := d / dist
 			_rover += dir * remain
+			# Hướng trên màn hình: (dx − dy) là ngang, (dx + dy) là dọc. Bộ hình có ảnh xe nhìn từ đầu và từ đuôi; hai hướng còn lại lật ngang.
 			if absf(dir.x - dir.y) > 0.05:
 				_flip = (dir.x - dir.y) < 0.0
+			if absf(dir.x + dir.y) > 0.05:
+				_face_up = (dir.x + dir.y) < 0.0
 			remain = 0.0
-	if _moving and _rng.randf() < 0.35:
+	# Bộ hình có tấm bụi sau bánh xe thì dùng nó (vẽ ở _draw_wheel_dust); không có mới rắc các đốm bụi vẽ bằng mã.
+	if _moving and _rng.randf() < 0.35 and Art.anim_tex("wheel_dust") == null:
 		_dust.append({"g": _rover, "life": 1.0})
 	for q in _dust:
 		q.life -= dt * 2.2
@@ -390,6 +529,10 @@ func _move_rover(dt: float) -> void:
 			_goal_station = ""
 			arrived.emit(k)
 		_goal_drop = -1
+		if _goal_heap >= 0:
+			var hid := _goal_heap
+			_goal_heap = -1
+			_start_gather(hid)
 
 	# Chạy ngang qua khoang hàng đã nằm yên thì nhặt luôn.
 	for d in Game.s.drops:
@@ -421,6 +564,8 @@ func begin_launch(d: Dictionary) -> void:
 	running = true
 	time_scale = 1.0
 	_path.clear()
+	_goal_heap = -1
+	_stop_gather()
 	_moving = false
 	_le = 0.0
 	_stage = "count"
@@ -547,8 +692,9 @@ func _draw() -> void:
 	_oy = size.y * 0.54 - _cam.y * _sc + _camrise * _sc
 
 	_screen_space()
-	var top := Color.html("#7fb3de")
-	var bot := Color.html("#4f89bd")
+	# Nền phía ngoài mép bản đồ mang màu đất: xe ra tới sát mép khung nhìn thì góc màn hình có thể vượt mép bản đồ.
+	var top := Color.html("#b98d72")
+	var bot := Color.html("#a87d63")
 	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([top, top, bot, bot]))
 
 	_xf()
@@ -562,17 +708,26 @@ func _draw() -> void:
 	for it in _items:
 		(it[1] as Callable).call()
 	_xf()
+	if not running:
+		_draw_drone()
 
 	if not running:
 		_screen_space()
 		_draw_markers()
+		for q in _floats:
+			var fg: Vector2 = q.g
+			var life: float = q.life
+			var fp := _s(_iso(fg.x, fg.y, 44.0 + (1.0 - life) * 40.0))
+			var fa := clampf(life * 2.0, 0.0, 1.0)
+			draw_string_outline(_font, fp + Vector2(-60.0, 0.0), String(q.text), HORIZONTAL_ALIGNMENT_CENTER, 120.0, 18, 6, Color(UIKit.INK.r, UIKit.INK.g, UIKit.INK.b, fa))
+			draw_string(_font, fp + Vector2(-60.0, 0.0), String(q.text), HORIZONTAL_ALIGNMENT_CENTER, 120.0, 18, Color(1, 1, 1, fa))
 
 	# Lên cao thì trời tối dần về màu của điểm đến, rồi hiện sao.
 	_screen_space()
 	if _dark > 0.01:
 		var sky := Color.html("#0b1438")
 		if not desc.is_empty():
-			sky = Color.html(String(GameData.dest(String(desc.dest)).sky))
+			sky = Color.html(String(GameData.planet(String(desc.dest)).sky))
 		draw_rect(Rect2(Vector2.ZERO, size), Color(sky.r, sky.g, sky.b, minf(0.96, _dark * 1.05)))
 		for st in _stars:
 			draw_circle(Vector2(st.x * size.x, st.y * size.y), st.r, Color(0.92, 0.95, 1.0, clampf(_dark, 0.0, 1.0) * (0.65 + 0.35 * sin(_t * 1.4 + st.ph))))
@@ -608,6 +763,13 @@ func _draw_terrain() -> void:
 	var k := _tile_k()
 	var sz := ts.tile_size * k
 	var off := ts.top_vertex * k
+	var rocky := ts.template_named("rocky")
+	var plain := ts.template_named("regolith")
+	var done_rects: Array = []
+	for key in Game.s.get("zone_done", []):
+		var dz := Game.salvage_zone(String(key))
+		if not dz.is_empty():
+			done_rects.append(dz.rect)
 	for s in range(v.position.x + v.position.y, v.end.x + v.end.y - 1):
 		for x in range(maxi(v.position.x, s - v.end.y + 1), mini(v.end.x, s - v.position.y + 1)):
 			var y := s - x
@@ -615,6 +777,11 @@ func _draw_terrain() -> void:
 			var t := _map.template_at(c)
 			if _map.zone_at(c) != GameMap.NO_ZONE and _lot.has_point(c):
 				t = ts.cleared[(x * 7 + y * 13) % ts.cleared.size()]
+			elif t == rocky and plain >= 0:
+				# Khu bãi đã dọn sạch (BPL-R19): ô đá vẽ thành ô đất trơn.
+				for zr in done_rects:
+					if (zr as Rect2i).has_point(c):
+						t = plain
 			var tex := ts.texture_of(t)
 			if tex != null:
 				draw_texture_rect(tex, Rect2(_iso(float(x), float(y)) - off, sz), false)
@@ -624,16 +791,18 @@ func _draw_terrain() -> void:
 					col = col.lightened(0.05)
 				var d := 0.02
 				draw_colored_polygon(PackedVector2Array([_iso(float(x) - d, float(y) - d), _iso(float(x + 1) + d, float(y) - d), _iso(float(x + 1) + d, float(y + 1) + d), _iso(float(x) - d, float(y + 1) + d)]), col)
-	# Tường gạch dọc hai cạnh phía sau của khu đất.
+	# Tường dọc hai cạnh phía sau của khu đất, nếu bộ ô có ảnh tường (bộ ô đất đỏ không có).
 	var kw := _tile_k().x * ts.prop_scale("wall_x")
 	var tex_y := ts.prop_texture("wall_y", 0)
-	var an_y := ts.prop_anchor("wall_y", 0)
-	for y in range(_lot.position.y, _lot.end.y):
-		draw_texture_rect(tex_y, Rect2(_iso(float(_lot.position.x), float(y + 1)) - an_y * kw, tex_y.get_size() * kw), false)
+	if tex_y != null:
+		var an_y := ts.prop_anchor("wall_y", 0)
+		for y in range(_lot.position.y, _lot.end.y):
+			draw_texture_rect(tex_y, Rect2(_iso(float(_lot.position.x), float(y + 1)) - an_y * kw, tex_y.get_size() * kw), false)
 	var tex_x := ts.prop_texture("wall_x", 0)
-	var an_x := ts.prop_anchor("wall_x", 0)
-	for x in range(_lot.position.x, _lot.end.x):
-		draw_texture_rect(tex_x, Rect2(_iso(float(x + 1), float(_lot.position.y)) - an_x * kw, tex_x.get_size() * kw), false)
+	if tex_x != null:
+		var an_x := ts.prop_anchor("wall_x", 0)
+		for x in range(_lot.position.x, _lot.end.x):
+			draw_texture_rect(tex_x, Rect2(_iso(float(x + 1), float(_lot.position.y)) - an_x * kw, tex_x.get_size() * kw), false)
 
 
 ## Dấu trên mặt đất: vòng sáng ở cửa các trạm, vòng nhấp nháy quanh khoang hàng, điểm xe đang tới.
@@ -686,8 +855,9 @@ func _build_items() -> void:
 		var r: Rect2 = _rects[key]
 		if st == "pad":
 			_items.append([r.end.x + r.end.y, _draw_pad.bind(r)])
-		else:
+		elif _map.has_slot(key):
 			_items.append([r.end.x + r.end.y, _draw_building.bind(key, r)])
+		# Trạm không nằm ở chỗ đặt (Trạm ép) đã được vẽ như một công trình làm cảnh của bản đồ; ở đây chỉ thêm vùng chạm.
 		_add_hits(st, r)
 	for key in DECOR:
 		if _rects.has(key):
@@ -698,8 +868,24 @@ func _build_items() -> void:
 		var g: Vector2 = q.g
 		_items.append([g.x + g.y - 0.2, _draw_dust.bind(q)])
 	_items.append([_rover.x + _rover.y + 0.3, _draw_rover])
+	if _moving and Art.anim_tex("wheel_dust") != null:
+		# Vệt bụi nằm sau xe theo hướng chạy: xe chạy về phía sau màn hình thì vệt bụi ở phía trước xe (gần camera hơn).
+		_items.append([_rover.x + _rover.y + (0.5 if _face_up else 0.1), _draw_wheel_dust])
 	for d in Game.s.drops:
 		_items.append([float(d.x) + float(d.y) + 1.2, _draw_drop.bind(d)])
+	for h in Game.s.get("heaps", []):
+		var hs := _s(_iso(float(h.x) + 0.5, float(h.y) + 0.5))
+		if hs.x > -80.0 and hs.x < size.x + 80.0 and hs.y > -80.0 and hs.y < size.y + 80.0:
+			_items.append([float(h.x) + float(h.y) + 2.0, _draw_heap.bind(h)])
+
+
+## Ảnh của công trình ở một trạm: bệ phóng, công trình của chỗ đặt, hoặc công trình làm cảnh mang khoá của trạm.
+func _station_art(st: String) -> BuildingArt:
+	if st == "pad":
+		return _art_pad
+	var key := String(STATIONS[st])
+	var id := _map.slot_building(key) if _map.has_slot(key) else StringName(String(_key_building.get(key, "")))
+	return BuildingCatalog.get_def(id).art
 
 
 ## Vùng chạm của một trạm = khung ảnh của nó trên màn hình (thu vào một chút vì ảnh có lề trong suốt).
@@ -707,14 +893,17 @@ func _build_items() -> void:
 func _add_hits(st: String, r: Rect2) -> void:
 	var c := r.get_center()
 	var depth := r.end.x + r.end.y
-	var art: BuildingArt = _art_pad if st == "pad" else BuildingCatalog.get_def(_map.slot_building(String(STATIONS[st]))).art
+	var art := _station_art(st)
 	var k := art.art_scale
-	var tex: Texture2D = _tex_rocket if st == "pad" else art.texture
-	var wr := Rect2(_iso(c.x, c.y) - art.anchor * k, tex.get_size() * k)
+	var wr := Rect2(_iso(c.x, c.y) - art.anchor * k, art.texture.get_size() * k)
 	var parts: Array = []
 	if st == "pad":
-		parts.append(Rect2(wr.position.x + wr.size.x * 0.1, wr.position.y + wr.size.y * 0.62, wr.size.x * 0.8, wr.size.y * 0.34))
-		parts.append(Rect2(wr.position.x + wr.size.x * 0.34, wr.position.y + wr.size.y * 0.04, wr.size.x * 0.32, wr.size.y * 0.7))
+		# Tấm nền (hình thoi 3 × 3 ô, lấy khung chữ nhật thu vào) và thân tàu đang đứng trên bệ.
+		var pc := _iso(c.x, c.y)
+		parts.append(Rect2(pc.x - TW * 1.1, pc.y - TH * 0.9, TW * 2.2, TH * 1.9))
+		var ship := Art.ship(_ship_id())
+		var base := _rocket_base()
+		parts.append(Rect2(base - Art.ship_foot(_ship_id()) * Art.SCALE, ship.get_size() * Art.SCALE))
 	else:
 		parts.append(wr.grow_individual(-wr.size.x * 0.1, -wr.size.y * 0.08, -wr.size.x * 0.1, -wr.size.y * 0.06))
 	for q in parts:
@@ -784,23 +973,74 @@ func _draw_prop(a: Dictionary) -> void:
 	draw_texture_rect(tex, Rect2(_iso(g.x, g.y) - ts.prop_anchor(type, variant) * k, tex.get_size() * k), false)
 
 
+## Công trình làm cảnh của bản đồ: ảnh và mốc đặt lấy từ danh mục công trình, như các trạm.
+func _draw_scenery(a: Dictionary) -> void:
+	var def := BuildingCatalog.get_def(StringName(String(a.get("Building", ""))))
+	if def == null or def.art == null:
+		return
+	var g: Vector2 = a.Location
+	var sz: Vector2 = a.get("Size", Vector2.ONE)
+	var c := g + sz * 0.5
+	# Công trình cũ chưa khôi phục (BPL-R16) vẽ tối và ngả nâu; khôi phục xong thì trở lại bình thường.
+	var id := String(a.get("Building", ""))
+	var derelict := not Game.restore_entry(id).is_empty() and not Game.restored(id)
+	_sprite(def.art, _iso(c.x, c.y), null, DERELICT_TINT if derelict else Color.WHITE)
+	if derelict:
+		# Đủ khối ép và xu để khôi phục thì đèn báo nhấp nháy trên nóc.
+		if Game.restore_block(id) == "":
+			Art.draw_beacon(self, _t, _iso(c.x, c.y) + Vector2(0.0, -78.0), 46.0)
+	elif not Art.overlay_for(id).is_empty():
+		# Công trình đã hoạt động có chuyển động riêng (ánh sáng quét qua dãy pin của Nhà máy điện).
+		Art.draw_overlay(self, id, Art.anim_frame(String(Art.overlay_for(id).anim), _t), _iso(c.x, c.y) - def.art.anchor * def.art.art_scale, def.art.art_scale)
+
+
+## Một ảnh lẻ của bộ hình đặt giữa ô (xe nâng đỗ, kiện hàng xếp ngoài sân): "Sprite" là tên ảnh, "Scale" nhân với tỉ lệ công trình.
+func _draw_sprite_actor(a: Dictionary) -> void:
+	var key := String(a.get("Sprite", ""))
+	var tex := Art.tex(key)
+	if tex == null:
+		return
+	var g: Vector2 = a.Location
+	var sz: Vector2 = a.get("Size", Vector2.ONE)
+	var c := _iso(g.x + sz.x * 0.5, g.y + sz.y * 0.5)
+	var k := Art.SCALE * float(a.get("Scale", 1.0))
+	var ts := tex.get_size()
+	_ell(c + Vector2(0, 3), ts.x * k * 0.46, ts.x * k * 0.2, Color(0, 0, 0, 0.2))
+	# Ảnh vuông cắt sát (kiện hàng) không có điểm chạm đất riêng: lấy giữa đáy, nhích lên cho đáy hộp nằm trong ô.
+	var foot := Art.ground_centre(key) if key.find("/") < 0 else Vector2(ts.x * 0.5, ts.y * 0.78)
+	draw_texture_rect(tex, Rect2(c - foot * k, ts * k), false)
+
+
 # ---------- công trình, xe, khoang hàng ----------
 
 ## Vẽ một sprite sao cho điểm `art.anchor` của ảnh nằm đúng tâm nền `c` (toạ độ thế giới).
-func _sprite(art: BuildingArt, c: Vector2, tex: Texture2D = null) -> void:
+func _sprite(art: BuildingArt, c: Vector2, tex: Texture2D = null, mod: Color = Color.WHITE) -> void:
 	var t: Texture2D = tex if tex != null else art.texture
 	var k := art.art_scale
-	draw_texture_rect(t, Rect2(c - art.anchor * k, t.get_size() * k), false)
+	draw_texture_rect(t, Rect2(c - art.anchor * k, t.get_size() * k), false, mod)
 
 
 func _draw_building(key: String, r: Rect2) -> void:
 	var c := r.get_center()
-	_sprite(BuildingCatalog.get_def(_map.slot_building(key)).art, _iso(c.x, c.y))
+	var id := String(_map.slot_building(key))
+	var art := BuildingCatalog.get_def(StringName(id)).art
+	_sprite(art, _iso(c.x, c.y))
+	# Chuyển động phủ lên thân công trình: ăng-ten của Trạm thông tin quay liên tục; cửa Kho hàng mở theo _door_f.
+	if not Art.overlay_for(id).is_empty():
+		var frame := int(_door_f) if id == "hangar" else Art.anim_frame(String(Art.overlay_for(id).anim), _t)
+		if id != "hangar" or frame > 0:
+			Art.draw_overlay(self, id, frame, _iso(c.x, c.y) - art.anchor * art.art_scale, art.art_scale)
 
 
+## Tàu đang đứng trên bệ (lúc phóng cũng là tàu này: không đổi tàu được khi đang bay).
+func _ship_id() -> String:
+	return String(Game.s.ship)
+
+
+## Điểm đặt chân tàu trên bệ phóng (toạ độ thế giới).
 func _rocket_base() -> Vector2:
 	var c := (_rects[STATIONS.pad] as Rect2).get_center()
-	return _iso(c.x, c.y) + (ROCKET_PIVOT - _art_pad.anchor) * _art_pad.art_scale
+	return _iso(c.x, c.y) + (Art.rocket_foot() - _art_pad.anchor) * _art_pad.art_scale
 
 
 func _draw_pad(r: Rect2) -> void:
@@ -816,22 +1056,91 @@ func _draw_dust(q: Dictionary) -> void:
 	draw_circle(_iso(g.x, g.y, 4.0 + (1.0 - life) * 10.0), 5.0 + (1.0 - life) * 9.0, Color(0.93, 0.9, 0.82, 0.45 * life))
 
 
+## Vệt bụi sau bánh xe (tấm wheel_dust): đầu đặc của vệt nằm ngay sau xe, vệt kéo về phía ngược hướng chạy.
+## Tấm gốc vẽ cho xe chạy xuống-phải; hướng khác thì lật ngang, lật dọc.
+func _draw_wheel_dust() -> void:
+	var an := "wheel_dust"
+	var box := Art.anim_bbox(an)
+	var src := Art.anim_region(an, Art.anim_frame(an, _t))
+	var k := 0.42
+	var head := Vector2(box.end.x - 6.0, box.end.y - 8.0)
+	_xf(_iso(_rover.x, _rover.y) + Vector2(0, 4), 0.0, Vector2(-k if _flip else k, -k if _face_up else k))
+	draw_texture_rect_region(Art.anim_tex(an), Rect2(-head + Vector2(-50.0, -22.0), src.size), src)
+	_xf()
+
+
+## Drone khảo sát bay vòng trên sân căn cứ: chỉ để cảnh có thứ chuyển động, không đụng tới luật chơi.
+func _draw_drone() -> void:
+	var tex := Art.tex("scout_drone")
+	if tex == null:
+		return
+	var yc := Vector2(_lot.position) + Vector2(_lot.size) * 0.5
+	var a := _t * 0.22
+	var g := yc + Vector2(cos(a) * 6.5, sin(a * 1.3) * 5.0)
+	var vel := Vector2(-sin(a) * 6.5, cos(a * 1.3) * 6.5)
+	var ground := _iso(g.x, g.y)
+	_ell(ground, 15.0, 7.0, Color(0, 0, 0, 0.12))
+	var k := Art.SCALE * 1.2
+	_xf(ground + Vector2(0.0, -150.0 + sin(_t * 2.0) * 4.0), 0.0, Vector2(-k if (vel.x - vel.y) < 0.0 else k, k))
+	draw_texture_rect(tex, Rect2(-Art.foot("scout_drone"), tex.get_size()), false)
+	_xf()
+
+
 func _draw_rover() -> void:
 	var c := _iso(_rover.x, _rover.y)
-	_ell(c + Vector2(0, 2), 26.0, 11.0, Color(0, 0, 0, 0.22))
-	var k := _art_rover.art_scale * 1.25
+	_ell(c + Vector2(0, 2), 30.0, 13.0, Color(0, 0, 0, 0.22))
+	var k := Art.SCALE * ROVER_K
 	var bob := sin(_t * 18.0) * 1.2 if _moving else 0.0
-	var t := _art_rover.texture
 	_xf(c + Vector2(0, bob), 0.0, Vector2(-k if _flip else k, k))
-	draw_texture_rect(t, Rect2(-_art_rover.anchor, t.get_size()), false)
+	Art.draw_rover(self, _face_up, _moving, _t)
 	_xf()
-	# Số khám phá đang chở, ghi ngay trên xe.
-	var n: int = (Game.s.cargo as Array).size()
-	if n > 0:
-		var p := c + Vector2(22.0, -62.0)
-		draw_circle(p, 12.0, Color.html("#17324a"))
-		draw_circle(p, 10.0, UIKit.IGNITE)
-		draw_string(_font, p + Vector2(-12.0, 5.0), str(n), HORIZONTAL_ALIGNMENT_CENTER, 24.0, 13, Color.WHITE)
+	# Kiện hàng đang chở (TVT-R25): mỗi kiện một ảnh kiện theo loại hàng, xếp trên thùng xe (thùng nằm ở nửa sau của xe).
+	var carried := Game.on_rover()
+	var bed := Vector2(-13.0, -29.0) if not _face_up else Vector2(-10.0, -22.0)
+	if _flip:
+		bed.x = -bed.x
+	for i in carried.size():
+		var tex := Art.crate(String(carried[i].type))
+		var q := c + bed + Vector2((float(i % 3) - 1.0) * 11.0, -float(i / 3) * 11.0 + bob - float(i % 3) * 1.5)
+		draw_texture_rect(tex, Rect2(q - Vector2(11.0, 14.0), Vector2(22.0, 22.0)), false)
+	# Tải phế liệu trên thùng (BPL-R11), xếp tiếp sau các kiện: mỗi tải một cục sắt gỉ.
+	for j in int(Game.s.get("load", 0)):
+		var i := carried.size() + j
+		var q := c + bed + Vector2((float(i % 3) - 1.0) * 11.0, -float(i / 3) * 11.0 + bob - float(i % 3) * 1.5)
+		draw_colored_polygon(PackedVector2Array([q + Vector2(-7, -3), q + Vector2(0, -8), q + Vector2(7, -3), q + Vector2(6, 4), q + Vector2(-6, 4)]), Color.html("#7a4a34"))
+		draw_colored_polygon(PackedVector2Array([q + Vector2(-7, -3), q + Vector2(0, -8), q + Vector2(7, -3), q + Vector2(0, 0)]), Color.html("#a9694a"))
+
+
+# Bảng màu và chỗ đặt các mảnh của một đống phế liệu (toạ độ trong ô, đã xếp từ sau ra trước).
+const HEAP_COLORS: Array = ["#9a5a3a", "#8d9399", "#4b4d52", "#2f5e72", "#b07a4e"]
+const HEAP_PIECES: Array = [
+	[0.2, 0.18, 0.3, 0.26, 0.0], [0.52, 0.14, 0.26, 0.3, 0.0], [0.16, 0.5, 0.28, 0.28, 0.0], [0.5, 0.48, 0.32, 0.3, 0.0],
+	[0.32, 0.3, 0.3, 0.3, 1.0], [0.56, 0.58, 0.22, 0.22, 1.0], [0.26, 0.6, 0.24, 0.2, 1.0], [0.38, 0.38, 0.22, 0.22, 2.0],
+]
+
+
+## Đống phế liệu (BPL mục 4.3): một ụ các mảnh sắt gỉ, thép và nhựa, to nhỏ theo số tải còn lại. Vẽ bằng mã cho tới khi có ảnh.
+## Khu chưa mở thì vẽ mờ. Đang gom thì có vòng tiến độ phía trên.
+func _draw_heap(h: Dictionary) -> void:
+	var gx := float(h.x)
+	var gy := float(h.y)
+	var n := clampi(int(h.left), 1, 3)
+	var z := Game.salvage_zone(String(h.zone))
+	var a := 1.0 if (z.is_empty() or Game.zone_open(z)) else 0.38
+	_ell(_iso(gx + 0.5, gy + 0.56), 30.0 + 5.0 * float(n), 13.0 + 2.5 * float(n), Color(0, 0, 0, 0.2 * a))
+	var count := 2 + n * 2
+	var level_h := [0.0, 9.0, 17.0]
+	for i in count:
+		var p: Array = HEAP_PIECES[i]
+		var k := absi(int(h.id) * 7919 + i * 104729)
+		var col := Color.html(String(HEAP_COLORS[k % HEAP_COLORS.size()]))
+		col.a = a
+		var hgt := 7.0 + float(k % 5)
+		_box_flat(gx + float(p[0]), gy + float(p[1]), float(p[2]), float(p[3]), hgt, col.lightened(0.16), col, col.darkened(0.2), float(level_h[int(p[4])]))
+	if _gather_id == int(h.id):
+		var c := _iso(gx + 0.5, gy + 0.5, 46.0)
+		draw_arc(c, 13.0, 0.0, TAU, 28, Color(0, 0, 0, 0.35), 6.0, true)
+		draw_arc(c, 13.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(_gather_t / GameData.GATHER_SECONDS, 0.0, 1.0), 28, Color.WHITE, 4.0, true)
 
 
 func _draw_drop(d: Dictionary) -> void:
@@ -841,37 +1150,31 @@ func _draw_drop(d: Dictionary) -> void:
 	var g := Vector2(float(d.x) + 0.5, float(d.y) + 0.5)
 	var ground := _iso(g.x, g.y)
 	_ell(ground + Vector2(0, 2), 20.0 * (0.4 + 0.6 * f), 9.0 * (0.4 + 0.6 * f), Color(0, 0, 0, 0.25 * f))
+	# Đang rơi: ảnh khoang treo dưới dù. Đã nằm yên: ảnh khoang, nhấp nhô nhẹ cho dễ thấy.
 	var bob := 0.0 if f < 1.0 else sin(_t * 3.0 + float(d.id)) * 2.0
-	var c := ground + Vector2(0, -16.0 - h + bob)
-	if f < 1.0:
-		# Dù: vòm cam trắng và dây.
-		var top := c + Vector2(0, -74.0)
-		var dome := PackedVector2Array()
-		for i in 13:
-			var a := PI + PI * float(i) / 12.0
-			dome.append(top + Vector2(cos(a) * 44.0, sin(a) * 30.0))
-		draw_colored_polygon(dome, Color.html("#ff8a3d"))
-		draw_colored_polygon(PackedVector2Array([top + Vector2(-16, 0), top + Vector2(16, 0), top + Vector2(10, -28), top + Vector2(-10, -28)]), Color.WHITE)
-		for dx in [-44.0, -16.0, 16.0, 44.0]:
-			draw_line(top + Vector2(dx, 0), c + Vector2(0, -14), Color(1, 1, 1, 0.8), 1.5, true)
-	Icons.draw(self, "capsule", c, 40.0, Color.html("#f4f1e8"))
+	var key := "capsule_chute" if f < 1.0 else "capsule"
+	var tex := Art.tex(key)
+	var k := Art.SCALE * DROP_K
+	draw_texture_rect(tex, Rect2(ground + Vector2(0, -h + bob) - Art.foot(key) * k, tex.get_size() * k), false)
 
 
 # ---------- tên lửa ----------
 
-## Tên lửa bằng sprite, quay quanh chân `pos`. `flame` > 0 thì vẽ lửa phun dưới chân.
+## Tàu đang dùng (ảnh theo loại tàu), quay quanh chân `pos`. `flame` > 0 thì vẽ lửa phun dưới chân; tàu to thì lửa to theo.
 func _draw_rocket_at(pos: Vector2, sc: float, flame: float, ang: float) -> void:
-	var k: float = _art_pad.art_scale * sc
+	var id := _ship_id()
+	var tex := Art.ship(id)
+	var foot := Art.ship_foot(id)
+	var k: float = Art.SCALE * sc
 	_xf(pos, ang, Vector2(k, k))
 	if flame > 0.0:
-		var fl := (118.0 + randf() * 68.0) * flame
-		for fx in [-80.0, 0.0, 80.0]:
-			var mid: bool = fx == 0.0
-			var fw := 30.0 if mid else 19.0
-			var f := fl if mid else fl * 0.7
-			draw_colored_polygon(PackedVector2Array([Vector2(fx - fw, -12), Vector2(fx + fw, -12), Vector2(fx, f)]), Color.html("#ff8a3d"))
-			draw_colored_polygon(PackedVector2Array([Vector2(fx - fw * 0.55, -12), Vector2(fx + fw * 0.55, -12), Vector2(fx, f * 0.66)]), Color.html("#ffe08a"))
-	draw_texture_rect(_tex_rocket, Rect2(-ROCKET_PIVOT, _tex_rocket.get_size()), false)
+		# Lõi lửa ấm vẽ bằng mã, ngoài cùng là luồng phụt của bộ hình.
+		var ts := tex.get_size()
+		var fl := ts.y * (0.2 + randf() * 0.1) * flame
+		var fw := ts.x * 0.14
+		draw_colored_polygon(PackedVector2Array([Vector2(-fw, -14), Vector2(fw, -14), Vector2(0, fl)]), Color.html("#ffb45a"))
+		Art.draw_plume(self, _t, ts.y * 0.7 * flame, ts.x * 0.55)
+	draw_texture_rect(tex, Rect2(-foot, tex.get_size()), false)
 	_xf()
 
 
@@ -891,6 +1194,8 @@ func _draw_flight() -> void:
 	_puffs = _puffs.filter(func(q: Dictionary) -> bool: return q.life > 0.0)
 	for q in _puffs:
 		draw_circle(Vector2(q.x, q.y), q.r, Color(1, 1, 1, q.life * 0.7))
+	# Vòng bụi tỏa ra quanh bệ lúc động cơ nổ (một lần, tính từ hết đếm ngược).
+	Art.draw_ring_dust(self, "liftoff_dust", _le - COUNT, base + Vector2(0.0, 6.0), 280.0)
 	var pos := base + Vector2(60.0 * p * p, -rise)
 	if _result >= 0:
 		# Lực đẩy lệch khỏi vùng xanh thì tên lửa rung lắc.
@@ -918,13 +1223,20 @@ func _draw_flight() -> void:
 
 # ---------- dấu nổi trên cảnh (toạ độ màn hình) ----------
 
+## Tâm bong bóng biểu tượng của một trạm trên màn hình (chưa kể nhấp nhô).
+func _marker_pos(st: String) -> Vector2:
+	var d: Vector2i = _doors[st]
+	# Xe đang đứng ở cửa trạm này thì bong bóng nổi cao hơn, khỏi che mất xe.
+	return _s(_iso(float(d.x) + 0.5, float(d.y) + 0.5, 100.0 if st == _near else 58.0))
+
+
 ## Bong bóng biểu tượng trên cửa mỗi trạm, tên trạm khi xe đứng cạnh, và mũi tên chỉ khoang hàng nằm ngoài màn hình.
 func _draw_markers() -> void:
 	for st in _doors:
 		var d: Vector2i = _doors[st]
 		var on: bool = st == _near
 		var bob := sin(_t * 2.6 + float(d.x)) * 3.0
-		var p := _s(_iso(float(d.x) + 0.5, float(d.y) + 0.5, 58.0)) + Vector2(0, bob)
+		var p := _marker_pos(String(st)) + Vector2(0, bob)
 		var r := 19.0 if on else 15.0
 		draw_circle(p + Vector2(0, 3), r, Color(0, 0, 0, 0.22))
 		draw_circle(p, r, UIKit.IGNITE if on else Color.WHITE)
@@ -932,6 +1244,19 @@ func _draw_markers() -> void:
 		Icons.draw(self, String(STATION_ICON[st]), p, r * 1.15, Color.WHITE if on else UIKit.INK)
 		if on:
 			_label(p + Vector2(0, -r - 16.0), String(STATION_NAME[st]))
+		# Số kiện đang chờ ở kho, và số kiện đã chất lên tàu.
+		var cnt := 0
+		if st == "sell":
+			cnt = Game.at_depot().size()
+		elif st == "pad":
+			cnt = Game.on_ship().size()
+		elif st == "press":
+			cnt = int(Game.s.get("load", 0))
+		if cnt > 0:
+			var bp := p + Vector2(r * 0.8, -r * 0.8)
+			draw_circle(bp, 10.0, Color.WHITE)
+			draw_circle(bp, 8.5, UIKit.BAD if st == "sell" else UIKit.GOOD_DARK)
+			draw_string(_font, bp + Vector2(-10.0, 4.5), str(cnt), HORIZONTAL_ALIGNMENT_CENTER, 20.0, 12, Color.WHITE)
 	# Mũi tên nhỏ trên xe: vẫn thấy xe ở đâu khi nó chạy ra sau một công trình.
 	var rp := _s(_iso(_rover.x, _rover.y, 74.0)) + Vector2(0, sin(_t * 4.0) * 2.0)
 	draw_colored_polygon(PackedVector2Array([rp + Vector2(-7, -8), rp + Vector2(7, -8), rp + Vector2(0, 2)]), Color(1, 1, 1, 0.9))
@@ -961,14 +1286,14 @@ func _label(center: Vector2, text: String, fs: int = 13) -> void:
 
 
 func _big(text: String, y: float, fs: int, col: Color) -> void:
-	draw_string_outline(_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, 10, Color.html("#17324a"))
+	draw_string_outline(_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, 10, UIKit.INK)
 	draw_string(_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, col)
 
 
 # ---------- bảng điều khiển lúc phóng ----------
 
 func _draw_launch_hud() -> void:
-	var d := GameData.dest(String(desc.dest))
+	var d := GameData.planet(String(desc.dest))
 	# Thanh độ cao + thân vỏ ở giữa trên.
 	var bw := minf(440.0, size.x - 40.0)
 	var bx := (size.x - bw) * 0.5

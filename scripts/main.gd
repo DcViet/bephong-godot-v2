@@ -3,16 +3,19 @@ extends Control
 ## góc trái trên là ảnh đại diện + cấp + thanh kinh nghiệm, góc phải trên là ô ngọc và ô xu,
 ## góc phải dưới là hai nút tròn (thùng xe, điện thoại), giữa dưới là nút hành động chỉ hiện khi xe đứng cạnh một trạm.
 ## Mọi bảng chi tiết là thẻ nổi giữa màn hình, mở khi xe tới trạm hoặc từ điện thoại.
+## Phóng lên tới nơi thì cảnh căn cứ nhường chỗ cho màn giao hàng (SurfaceView, TVT mục 8.4); tàu rời hành tinh thì quay lại căn cứ.
 
 const PANEL_TITLE := {
-	"launch": "Bệ phóng", "sell": "Kho hàng", "cargo_view": "Thùng xe", "shop": "Xưởng nâng cấp",
-	"quests": "Đài chỉ huy · Nhiệm vụ", "quests_view": "Nhiệm vụ", "album": "Bộ sưu tập", "phone": "Điện thoại",
+	"launch": "Bệ phóng", "depot": "Kho hàng", "rover": "Thùng xe", "shop": "Xưởng",
+	"orders": "Đài chỉ huy", "orders_view": "Đài chỉ huy", "album": "Bộ sưu tập", "phone": "Điện thoại", "result": "Chuyến bay",
+	"press": "Trạm ép",
 }
 ## Trạm → thẻ mở ra, và chữ trên nút hành động.
-const STATION_PANEL := {"pad": "launch", "quest": "quests", "shop": "shop", "sell": "sell"}
-const STATION_ACTION := {"pad": "Phóng", "quest": "Nhiệm vụ", "shop": "Nâng cấp", "sell": "Bán hàng"}
+const STATION_PANEL := {"pad": "launch", "quest": "orders", "shop": "shop", "sell": "depot", "press": "press"}
+const STATION_ACTION := {"pad": "Bệ phóng", "quest": "Nhận đơn", "shop": "Xưởng", "sell": "Lấy hàng", "press": "Trạm ép"}
 
 var view: WorldView
+var surface: SurfaceView
 
 var _hud: Control
 var _lvl_lbl: Label
@@ -20,6 +23,8 @@ var _xp_lbl: Label
 var _xp_bar: ProgressBar
 var _coin_lbl: Label
 var _gem_lbl: Label
+var _cube_lbl: Label
+var _cube_pill: Control
 var _quest_btn: RoundButton
 var _top_left: HBoxContainer
 var _cargo_btn: RoundButton
@@ -30,8 +35,21 @@ var _card: PanelContainer
 var _card_title: Label
 var _scroll: ScrollContainer
 var _body: VBoxContainer
+var _footer: VBoxContainer
+var _goal: PanelContainer
+var _goal_icon: IconView
+var _goal_lbl: Label
+var _goal_step: Dictionary = {}
+var _goal_acc := 0.0
+var _arrive_tab := ""                  # thẻ con cần mở khi xe tới Đài chỉ huy theo lời nhắc việc
 var _open := ""
-var _album_tab := "karman"
+var _album_tab := "leo"
+var _orders_tab := "board"
+var _result: Dictionary = {}
+var _day_pill: PanelContainer
+var _day_lbl: Label
+var _day_bar: ProgressBar
+var _day_shown := -1
 var _confirm_reset := false
 var _toast_panel: PanelContainer
 var _toast_label: Label
@@ -51,13 +69,19 @@ func _ready() -> void:
 	Game.launch_started.connect(_on_launch_started)
 	Game.caught.connect(_on_caught)
 	Game.leveled.connect(_on_leveled)
-	view.near_changed.connect(func(_k: String) -> void: _dirty = true)
+	Game.shuttle_ready.connect(func() -> void: Game.shuttle_drop(view.pick_drop_cell()))
+	Game.building_restored.connect(func(_id: String) -> void: Sfx.play("find"))
+	Game.flight_done.connect(_on_flight_done)
+	view.near_changed.connect(_on_near_changed)
+	view.gather_tick.connect(_on_gather_tick)
+	view.blocked.connect(_on_blocked)
 	view.arrived.connect(_on_arrived)
 	view.drop_reached.connect(func(id: int) -> void: Game.pickup(id))
 	view.launch_finished.connect(_on_launch_finished)
+	surface.finished.connect(_on_mission_finished)
 	_refresh()
-	if int(Game.s.launches) == 0 and (Game.s.cargo as Array).is_empty():
-		_show_toast("Chạm vào Bệ phóng để lái xe tới đó, rồi bấm Phóng.", 6.0)
+	if int(Game.s.launches) == 0 and (Game.s.accepted as Array).is_empty():
+		_show_toast("Chạm vào Đài chỉ huy để nhận đơn, lấy kiện ở Kho hàng, rồi chở ra Bệ phóng.", 7.0)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -67,15 +91,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match k.keycode:
 		KEY_F9:
 			get_tree().change_scene_to_file("res://scenes/building_sandbox.tscn")
+		KEY_F7:
+			# Bản debug: xem thử băng lên cấp (không đổi trạng thái ván chơi).
+			if OS.is_debug_build():
+				_on_leveled(3)
 		KEY_F8:
 			# Bản debug: bật / tắt tự giữ lực đẩy, để thử nhanh cả vòng chơi.
 			if OS.is_debug_build():
 				view.auto_pilot = not view.auto_pilot
-				_show_toast("Tự giữ lực đẩy: %s" % ("bật" if view.auto_pilot else "tắt"))
+				surface.auto_pilot = view.auto_pilot
+				_show_toast("Tự lái (phóng, hạ cánh, giao hàng): %s" % ("bật" if view.auto_pilot else "tắt"))
 		KEY_ESCAPE:
 			close_panel()
 		KEY_E, KEY_ENTER:
-			if _open == "" and not view.running:
+			if _open == "" and not _away():
 				_do_action()
 
 
@@ -105,9 +134,14 @@ func _ignore(c: Control) -> Control:
 # ======================= Dựng giao diện =======================
 
 func _build() -> void:
+	add_child(Sfx.new())
 	view = WorldView.new()
 	view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(view)
+	surface = SurfaceView.new()
+	surface.set_anchors_preset(Control.PRESET_FULL_RECT)
+	surface.visible = false
+	add_child(surface)
 
 	_hud = _ignore(Control.new())
 	_hud.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -146,7 +180,9 @@ func _build() -> void:
 	tl.add_child(xpp)
 	_top_left = tl
 	_quest_btn = RoundButton.make("flag", 38.0)
-	_quest_btn.pressed.connect(open_panel.bind("quests_view"))
+	_quest_btn.pressed.connect(func() -> void:
+		_orders_tab = "quests"
+		open_panel("orders_view"))
 	_hud.add_child(_quest_btn)
 	resized.connect(_place_quest_btn)
 
@@ -158,12 +194,37 @@ func _build() -> void:
 	tr.offset_right = -12
 	tr.offset_top = 12
 	_hud.add_child(tr)
+	# Ô khối ép (BPL-R15) chỉ hiện từ khi người chơi gom được tải phế liệu đầu tiên.
+	var kp := UIKit.pill("cube", "0")
+	_cube_lbl = kp[1]
+	_cube_pill = kp[0]
+	_cube_pill.visible = false
+	tr.add_child(_cube_pill)
 	var gp := UIKit.pill("gem", "0")
 	_gem_lbl = gp[1]
 	tr.add_child(gp[0])
 	var cp := UIKit.pill("coin", "0")
 	_coin_lbl = cp[1]
 	tr.add_child(cp[0])
+
+	# --- Ô ngày trạm (TVT-R3): giữa trên ở màn rộng, dưới ô xu ở màn hẹp ---
+	_day_pill = UIKit.panel("Glass")
+	_ignore(_day_pill)
+	var dh := UIKit.hbox(7)
+	_ignore(dh)
+	_day_pill.add_child(dh)
+	dh.add_child(IconView.make("calendar", 26))
+	var dv := UIKit.vbox(3)
+	_ignore(dv)
+	dh.add_child(dv)
+	_day_lbl = UIKit.lbl("Ngày 1", "GlassSmall")
+	_day_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dv.add_child(_day_lbl)
+	_day_bar = UIKit.bar(0.0, 6, Color.html("#ffd84a"))
+	_day_bar.custom_minimum_size = Vector2(70, 6)
+	_day_bar.add_theme_stylebox_override("background", UIKit.flat(Color(1, 1, 1, 0.2), Color(0, 0, 0, 0), 0, 6))
+	dv.add_child(_day_bar)
+	_hud.add_child(_day_pill)
 
 	# --- Góc phải dưới: thùng xe, điện thoại ---
 	var br := UIKit.hbox(6)
@@ -175,11 +236,30 @@ func _build() -> void:
 	br.offset_bottom = -8
 	_hud.add_child(br)
 	_cargo_btn = RoundButton.make("box", 54.0)
-	_cargo_btn.pressed.connect(open_panel.bind("cargo_view"))
+	_cargo_btn.pressed.connect(open_panel.bind("rover"))
 	br.add_child(_cargo_btn)
 	_phone_btn = RoundButton.make("phone", 54.0)
 	_phone_btn.pressed.connect(open_panel.bind("phone"))
 	br.add_child(_phone_btn)
+
+	# --- Góc trái dưới: việc nên làm kế tiếp (Game.next_step); chạm vào thì xe chạy tới chỗ đó ---
+	_goal = UIKit.panel("Glass")
+	_goal.mouse_filter = Control.MOUSE_FILTER_STOP
+	_goal.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_goal.gui_input.connect(_on_goal_input)
+	var gh := UIKit.hbox(8)
+	_ignore(gh)
+	_goal.add_child(gh)
+	_goal_icon = IconView.make("flag", 26)
+	gh.add_child(_goal_icon)
+	_goal_lbl = UIKit.lbl("", "GlassSmall")
+	_goal_lbl.add_theme_font_size_override("font_size", 13)
+	_goal_lbl.clip_text = true
+	_goal_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_goal_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_ignore(_goal_lbl)
+	gh.add_child(_goal_lbl)
+	_hud.add_child(_goal)
 
 	# --- Giữa dưới: nút hành động theo trạm đang đứng cạnh ---
 	_action = RoundButton.make("rocket", 76.0, UIKit.IGNITE)
@@ -228,6 +308,10 @@ func _build() -> void:
 	_body = UIKit.vbox(10)
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_body)
+	# Nút chính của thẻ (PHÓNG, Xong…) nằm ngoài vùng cuộn để luôn thấy, kể cả khi nội dung dài hơn màn hình.
+	_footer = UIKit.vbox(6)
+	_footer.visible = false
+	cv.add_child(_footer)
 
 	# --- Thông báo ngắn ---
 	_toast_panel = UIKit.panel("Glass")
@@ -243,7 +327,20 @@ func _build() -> void:
 	add_child(_toast_panel)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	# TVT-R2: đồng hồ trạm chỉ chạy khi người chơi đang ở cảnh căn cứ.
+	if not _away() and _open == "" and not _catch_open:
+		Game.tick(delta)
+	var day := float(Game.s.day)
+	if int(day) != _day_shown:
+		_day_shown = int(day)
+		_day_lbl.text = "Ngày %d" % _day_shown
+	_day_bar.value = day - floorf(day)
+	# Hạn giao trôi theo đồng hồ chứ không theo tín hiệu changed: nhắc việc được xem lại mỗi giây.
+	_goal_acc += delta
+	if _goal_acc >= 1.0:
+		_goal_acc = 0.0
+		_update_goal()
 	if _dirty:
 		_dirty = false
 		_refresh()
@@ -251,12 +348,21 @@ func _process(_delta: float) -> void:
 
 # ======================= Cập nhật =======================
 
+## Người chơi đang không ở cảnh căn cứ: đang phóng, hoặc đang ở màn giao hàng trên hành tinh.
+func _away() -> bool:
+	return view.running or surface.visible
+
+
 ## Nút nhiệm vụ nằm cạnh thanh kinh nghiệm; màn hẹp (điện thoại dọc) thì xuống dưới ảnh đại diện để khỏi đè ô ngọc.
 func _place_quest_btn() -> void:
 	if size.x >= 560.0:
 		_quest_btn.position = Vector2(_top_left.position.x + _top_left.size.x + 8.0, 8.0)
 	else:
 		_quest_btn.position = Vector2(10.0, 84.0)
+	if size.x >= 700.0:
+		_day_pill.position = Vector2((size.x - _day_pill.size.x) * 0.5, 12.0)
+	else:
+		_day_pill.position = Vector2(size.x - _day_pill.size.x - 12.0, 56.0)
 
 
 func _refresh() -> void:
@@ -267,23 +373,59 @@ func _refresh() -> void:
 	_xp_bar.value = float(s.xp) / float(need)
 	_coin_lbl.text = _thousands(int(s.coins))
 	_gem_lbl.text = _thousands(int(s.gems))
+	_cube_lbl.text = _thousands(int(s.get("cubes", 0)))
+	_cube_pill.visible = int(s.get("salvaged", 0)) > 0
 	var ready := Game.quests_ready()
 	_quest_btn.caption = "%d/%d" % [ready, (s.quests as Array).size()]
 	_quest_btn.badge = ready > 0
 	_place_quest_btn.call_deferred()
-	_cargo_btn.caption = "%d/%d" % [(s.cargo as Array).size(), Game.cargo_cap()]
-	_cargo_btn.badge = (s.cargo as Array).size() >= Game.cargo_cap()
+	var carried := Game.on_rover().size()
+	var scrap := int(s.get("load", 0))
+	_cargo_btn.caption = "%d/%d" % [carried + scrap, Game.cargo_cap()]
+	_cargo_btn.badge = carried + scrap > 0
 
 	var near := view.near_station()
-	var busy := view.running or _open != "" or _catch_open
-	_hud.visible = not view.running
+	var busy := _away() or _open != "" or _catch_open
+	_hud.visible = not _away()
 	_action.visible = near != "" and not busy
 	if near != "":
 		_action.icon = String(WorldView.STATION_ICON[near])
 		_action.caption = String(STATION_ACTION[near])
-		_action.badge = (near == "quest" and ready > 0) or (near == "sell" and not (s.cargo as Array).is_empty())
+		_action.badge = (near == "quest" and ready > 0) or (near == "sell" and not Game.at_depot().is_empty()) or (near == "pad" and carried > 0) or (near == "press" and scrap > 0)
+	_update_goal()
 	if _open != "":
 		_fill_panel()
+
+
+## Ô "việc kế tiếp" ở góc trái dưới; màn hẹp thì nằm phía trên hàng nút, khỏi đè nút hành động ở giữa.
+func _update_goal() -> void:
+	_goal_step = Game.next_step()
+	var text := String(_goal_step.text)
+	var urgent := bool(_goal_step.urgent)
+	_goal_icon.kind = String(_goal_step.icon)
+	_goal_lbl.text = text
+	_goal.add_theme_stylebox_override("panel", UIKit.flat(UIKit.URGENT if urgent else UIKit.GLASS, Color(0, 0, 0, 0), 0, 18, 12, 7))
+	var narrow := size.x < 640.0
+	var room := (size.x - 24.0) if narrow else (size.x * 0.5 - 70.0)
+	var want := UIKit.bold().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 4.0
+	_goal_lbl.custom_minimum_size.x = clampf(want, 40.0, maxf(40.0, minf(room, 380.0) - 62.0))
+	_goal.reset_size()
+	_goal.position = Vector2(12.0, size.y - _goal.size.y - (118.0 if narrow else 12.0))
+
+
+func _on_goal_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT or _open != "" or _away():
+		return
+	Sfx.play("tap")
+	if String(_goal_step.get("station", "")) != "":
+		_arrive_tab = String(_goal_step.get("tab", ""))
+		view.go_station(String(_goal_step.station))
+	elif int(_goal_step.get("drop", -1)) >= 0:
+		view.go_drop(int(_goal_step.drop))
+	elif int(_goal_step.get("heap", -1)) >= 0:
+		view.go_heap(int(_goal_step.heap))
+	accept_event()
 
 
 func _thousands(v: int) -> String:
@@ -301,11 +443,14 @@ func _thousands(v: int) -> String:
 # ======================= Thẻ nổi =======================
 
 func open_panel(id: String) -> void:
-	if view.running:
+	if _away():
 		return
 	_open = id
 	_confirm_reset = false
+	_toast_panel.visible = false
 	_card_title.text = String(PANEL_TITLE.get(id, ""))
+	if not _modal.visible:
+		Sfx.play("open")
 	_modal.visible = true
 	_scroll.scroll_vertical = 0
 	_fill_panel()
@@ -323,6 +468,12 @@ func close_panel() -> void:
 	_dirty = true
 
 
+func set_orders_tab(id: String) -> void:
+	_orders_tab = id
+	_scroll.scroll_vertical = 0
+	_fill_panel()
+
+
 func set_album_tab(id: String) -> void:
 	_album_tab = id
 	_fill_panel()
@@ -335,29 +486,38 @@ func ask_reset() -> void:
 		return
 	close_panel()
 	Game.new_game()
-	_show_toast("Ván mới. Chạm vào Bệ phóng để bắt đầu.", 5.0)
+	_show_toast("Ván mới. Chạm vào Đài chỉ huy để nhận đơn đầu tiên.", 5.0)
 
 
 func _fill_panel() -> void:
 	UIKit.clear(_body)
+	UIKit.clear(_footer)
 	var near := view.near_station()
 	match _open:
 		"launch":
 			Panels.launch(_body, self)
-		"sell":
-			Panels.cargo(_body, self, true)
-		"cargo_view":
-			Panels.cargo(_body, self, near == "sell")
+		"depot":
+			Panels.depot(_body, self, near == "sell")
+		"rover":
+			Panels.rover(_body, self)
 		"shop":
 			Panels.shop(_body, self)
-		"quests":
-			Panels.quests(_body, self, true)
-		"quests_view":
-			Panels.quests(_body, self, near == "quest")
+		"orders", "orders_view":
+			Panels.orders(_body, self, near == "quest", _orders_tab)
+		"result":
+			Panels.result(_body, self, _result)
 		"album":
 			Panels.album(_body, self, _album_tab)
 		"phone":
 			Panels.phone(_body, self, _confirm_reset)
+		"press":
+			Panels.press(_body, self)
+	# Ô nào được đánh dấu "pin" (Panels._pin) thì xuống đáy thẻ, ngoài vùng cuộn.
+	for c in _body.get_children():
+		if c.has_meta("pin"):
+			_body.remove_child(c)
+			_footer.add_child(c)
+	_footer.visible = _footer.get_child_count() > 0
 	_fit_card.call_deferred()
 
 
@@ -369,16 +529,42 @@ func _fit_card() -> void:
 	var w := minf(460.0, vp.x - 20.0)
 	_body.custom_minimum_size.x = w - 40.0
 	_scroll.custom_minimum_size.x = w - 36.0
+	_footer.custom_minimum_size.x = w - 36.0
 	# Nhãn tự xuống dòng chỉ biết chiều cao thật sau khi đã có bề rộng: chờ hai khung rồi mới chốt chiều cao.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if _open == "":
 		return
 	var h := _body.get_combined_minimum_size().y
-	_scroll.custom_minimum_size = Vector2(w - 36.0, minf(h, vp.y - 130.0))
+	var foot := (_footer.get_combined_minimum_size().y + 10.0) if _footer.visible else 0.0
+	_scroll.custom_minimum_size = Vector2(w - 36.0, minf(h, maxf(80.0, vp.y - 130.0 - foot)))
 
 
 # ======================= Sự kiện =======================
+
+## Xe vừa tới cạnh (hoặc rời khỏi) một trạm. Tới Trạm ép thì phế liệu trên thùng được ép ngay (BPL-R14).
+func _on_near_changed(key: String) -> void:
+	_dirty = true
+	if key == "press":
+		var n := Game.compact()
+		if n > 0:
+			Sfx.play("coin")
+			_show_toast("Ép xong: +%d khối ép." % n)
+
+
+## Xe gom xong một tải (BPL-R11).
+func _on_gather_tick(id: int) -> void:
+	if Game.gather(id):
+		Sfx.play("ok")
+		# Đống nằm sát cửa Trạm ép: xe vẫn đang đứng ở cửa, nên tải vừa gom được ép ngay.
+		if view.near_station() == "press":
+			_on_near_changed("press")
+
+
+func _on_blocked(msg: String) -> void:
+	Sfx.play("bad")
+	_show_toast(msg + ".")
+
 
 func _do_action() -> void:
 	var near := view.near_station()
@@ -388,6 +574,9 @@ func _do_action() -> void:
 
 func _on_arrived(key: String) -> void:
 	if _open == "" and not _catch_open:
+		if key == "quest":
+			_orders_tab = _arrive_tab if _arrive_tab != "" else "board"
+		_arrive_tab = ""
 		open_panel(String(STATION_PANEL[key]))
 
 
@@ -398,9 +587,32 @@ func _on_launch_started(d: Dictionary) -> void:
 	_dirty = true
 
 
+## Phóng hỏng thì chốt sổ ngay ở căn cứ. Lên tới nơi thì sang màn giao hàng: hạ cánh rồi thả xe robot đi giao.
 func _on_launch_finished(d: Dictionary, ok: bool) -> void:
-	Game.finish_launch(d, ok, view.pick_drop_cell())
+	if not ok:
+		Game.finish_launch(d, false, view.pick_drop_cell())
+		_dirty = true
+		return
+	Game.begin_mission(d)
+	_toast_panel.visible = false
+	view.visible = false
+	surface.begin()
 	_dirty = true
+
+
+## Tàu rời hành tinh: về lại căn cứ và chốt sổ chuyến (thẻ kết quả mở qua tín hiệu flight_done).
+func _on_mission_finished() -> void:
+	surface.visible = false
+	view.visible = true
+	Game.finish_mission(view.pick_drop_cell())
+	_dirty = true
+
+
+## Lần phóng xong: hiện thẻ kết quả chuyến (tiền công, thưởng đầy tàu hoặc tiền đền).
+func _on_flight_done(res: Dictionary) -> void:
+	Sfx.play("coin" if int(res.get("pay", 0)) > 0 else "bad")
+	_result = res
+	open_panel("result")
 
 
 func _on_caught(entry: Dictionary) -> void:
@@ -412,6 +624,7 @@ func _next_catch() -> void:
 	if _catch_open or _catch_queue.is_empty():
 		return
 	_catch_open = true
+	Sfx.play("find")
 	var card := CatchCard.new()
 	card.entry = _catch_queue.pop_front()
 	card.closed.connect(func() -> void:
@@ -422,12 +635,16 @@ func _next_catch() -> void:
 	_dirty = true
 
 
+## Lên cấp: băng nổi giữa màn hình vài giây (không chặn thao tác), kèm ảnh điểm đến vừa mở nếu có.
 func _on_leveled(level: int) -> void:
-	var opened := Game.unlocked_at(level)
-	var msg := "LÊN CẤP %d! +1 ngọc" % level
-	if opened != "":
-		msg += " · mở điểm đến %s" % opened
-	_show_toast(msg, 5.0)
+	var banner := LevelBanner.new()
+	banner.level = level
+	banner.unlocked_name = Game.unlocked_at(level)
+	for p in GameData.PLANETS:
+		if int(p.level) == level and bool(p.ready):
+			banner.unlocked_id = String(p.id)
+	add_child(banner)
+	Sfx.play("level")
 
 
 func _show_toast(msg: String, secs: float = 3.2) -> void:
@@ -437,6 +654,9 @@ func _show_toast(msg: String, secs: float = 3.2) -> void:
 	_toast_label.custom_minimum_size.x = limit if wide else 0.0
 	_toast_label.text = msg
 	move_child(_toast_panel, get_child_count() - 1)
+	# Đang mở thẻ thì thông báo xuống sát đáy màn hình, khỏi đè lên tiêu đề thẻ.
+	# Ở màn giao hàng thì thông báo nằm dưới bảng pin của cảnh.
+	_toast_panel.offset_top = (size.y - 64.0) if _open != "" else (112.0 if surface.visible else 78.0)
 	_toast_panel.visible = true
 	_toast_panel.modulate.a = 1.0
 	_toast_panel.reset_size()

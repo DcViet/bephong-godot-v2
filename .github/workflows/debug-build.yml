@@ -28,6 +28,8 @@ jobs:
         run: godot --headless --path . -s res://tools/building_test.gd
       - name: Test gói bản đồ
         run: godot --headless --path . -s res://tools/map_test.gd
+      - name: Test bộ hình
+        run: godot --headless --path . -s res://tools/art_test.gd
 
   export-windows-debug:
     needs: smoke-test

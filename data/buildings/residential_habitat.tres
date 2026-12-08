@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="BuildingDef" format=3]
+
+[ext_resource type="Resource" path="res://data/building_art/residential_habitat.tres" id="1_8gxf2"]
+[ext_resource type="Script" path="res://scripts/building/building_def.gd" id="2_6f34s"]
+
+[resource]
+script = ExtResource("2_6f34s")
+id = &"residential_habitat"
+display_name = "Khu ở"
+description = "Khu ở phủ đất để chắn bức xạ."
+footprint = Vector2i(3, 2)
+art = ExtResource("1_8gxf2")
+max_level = 3
+build_cost = 800
+build_time = 12.0
+upgrade_costs = PackedInt32Array(1200, 2400)
+upgrade_times = PackedFloat32Array(14, 20)
+level_stats = Array[Dictionary]([{
+"crew": 6
+}, {
+"crew": 12
+}, {
+"crew": 20
+}])
