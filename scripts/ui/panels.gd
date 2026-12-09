@@ -335,6 +335,18 @@ static func launch(box: VBoxContainer, _main: Control) -> void:
 	var rover := Game.on_rover()
 
 	_picker(box, String(p.name), String(p.sub), Game.cycle_dest.bind(-1), Game.cycle_dest.bind(1), true, Art.planet(String(p.id)))
+	# NP-R19: bản đồ tuyến bay tới điểm đến đang chọn (kể cả tuyến chưa mở), lặp lại liên tục.
+	var route := RouteMap.new()
+	route.dest = String(p.id)
+	route.custom_minimum_size = Vector2(0, 190)
+	box.add_child(route)
+	# NP-R30: vài dòng tính toán quỹ đạo thật của tuyến (vis-viva, Hohmann).
+	var calc := UIKit.panel("RowDim")
+	var calc_v := UIKit.vbox(2)
+	calc.add_child(calc_v)
+	for line in OrbitMath.summary(String(p.id)):
+		calc_v.add_child(UIKit.lbl(String(line), "Muted", true))
+	box.add_child(calc)
 	box.add_child(_profile(p))
 
 	# Tàu và sức chở tới điểm đến này.
@@ -358,6 +370,9 @@ static func launch(box: VBoxContainer, _main: Control) -> void:
 	cv.add_child(UIKit.lbl(cap_note, "Muted", true))
 	box.add_child(cap_row)
 
+	# Phiếu phóng nằm ngay dưới tàu, trước các danh sách kiện (dài ngắn tùy lúc), để luôn thấy còn thiếu việc gì.
+	_checklist(box)
+
 	if not loaded.is_empty():
 		_section(box, "Trên tàu", "%d kiện" % loaded.size())
 		for o in loaded:
@@ -379,6 +394,14 @@ static func launch(box: VBoxContainer, _main: Control) -> void:
 	elif loaded.is_empty():
 		_hint(box, "Chưa có kiện nào. Nhận đơn ở Đài chỉ huy, lấy kiện ở Kho hàng rồi chở ra đây.")
 
+	# Lái tự động (thuê bằng xu, NP-R23).
+	var auto_btn: Control
+	if bool(Game.s.get("auto", false)):
+		auto_btn = UIKit.tag("Đã thuê", UIKit.GOOD)
+	else:
+		auto_btn = _price_btn(Game.auto_cost(), "coin", "Primary", Game.buy_auto, int(Game.s.coins) < Game.auto_cost())
+	box.add_child(_row(IconView.make("rocket", 38), "Lái tự động", "Máy tính bay tự giữ ga qua cả sáu pha của lần phóng tới. Gió vượt giới hạn thì vẫn có thể hỏng.", auto_btn))
+
 	# Chip dẫn đường (mua bằng ngọc).
 	var chip_btn: Control
 	if bool(Game.s.boost):
@@ -388,13 +411,156 @@ static func launch(box: VBoxContainer, _main: Control) -> void:
 	box.add_child(_row(IconView.make("chip", 38), "Chip dẫn đường", "Lần phóng tới có vùng xanh rộng gấp rưỡi.", chip_btn))
 
 	var why := Game.launch_block()
-	box.add_child(_pin(UIKit.btn("PHÓNG", "Ignite", Game.start_launch, why != "")))
-	var fuel := Game.fuel_cost()
+	var risky := why == "" and Game.wind_band() == 1
+	box.add_child(_pin(UIKit.btn("PHÓNG TRONG GIÓ" if risky else "PHÓNG", "Ignite", Game.start_launch, why != "")))
 	if why != "":
 		_hint(box, why, UIKit.BAD)
+	elif risky:
+		# NP-R9: phóng liều hay chờ là quyết định của người chơi; nói rõ cái giá của phóng liều.
+		_hint(box, "Gió vượt giới hạn: vùng xanh hẹp đi %d%% và trôi nhanh hơn. Chờ gió lặng thì an toàn." % roundi(GameData.WIND_ZONE_CUT * Game.wind_over() * 100.0), UIKit.IGNITE_DARK)
 	else:
-		_hint(box, "Nhiên liệu: miễn phí" if fuel == 0 else "Nhiên liệu: %d xu" % fuel)
+		_hint(box, "Phiếu phóng đủ ba dòng: sẵn sàng.")
 	_pin(box.get_child(box.get_child_count() - 1))
+
+
+## Một dòng của phiếu phóng: chấm màu + tên việc + tình trạng.
+static func _check_line(v: VBoxContainer, color: Color, title: String, state: String) -> void:
+	var h := UIKit.hbox(8)
+	var dot := Panel.new()
+	dot.custom_minimum_size = Vector2(12, 12)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.add_theme_stylebox_override("panel", UIKit.flat(color, Color(0, 0, 0, 0), 0, 6))
+	h.add_child(dot)
+	var t := UIKit.lbl(title, "Head")
+	t.custom_minimum_size.x = 92
+	h.add_child(t)
+	var st := UIKit.lbl(state, "Muted", true)
+	st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(st)
+	v.add_child(h)
+
+
+## Câu tóm tắt gió hiện tại so với giới hạn của tàu đang dùng (dùng ở phiếu phóng và thẻ Trạm thông tin).
+static func _wind_line() -> String:
+	var w := roundi(Game.wind_now())
+	var lim := roundi(Game.wind_limit())
+	var out := Game.wind_outlook()
+	var soon := "" if float(out.days) < 0.0 else GameData.fmt_days(float(out.days))
+	match Game.wind_band():
+		0:
+			return "Gió %d%%, giới hạn %d%%" % [w, lim] + ("" if soon == "" else " · vượt giới hạn sau khoảng %s" % soon)
+		1:
+			return "Gió %d%% vượt giới hạn %d%%: phóng liều được" % [w, lim] + ("" if soon == "" else " · lặng sau khoảng %s" % soon)
+	return "Bão bụi %d%%: bãi phóng đóng" % w + ("" if soon == "" else " · lặng sau khoảng %s" % soon)
+
+
+static func _band_color(band: int) -> Color:
+	return UIKit.GOOD if band == 0 else (UIKit.IGNITE if band == 1 else UIKit.BAD)
+
+
+## Phiếu phóng (NP mục 1): hàng, nhiên liệu, thời tiết.
+static func _checklist(box: VBoxContainer) -> void:
+	_section(box, "Phiếu phóng")
+	var panel := UIKit.panel("Row")
+	var v := UIKit.vbox(6)
+	panel.add_child(v)
+	var n := Game.on_ship().size()
+	_check_line(v, UIKit.GOOD if n > 0 else UIKit.LINE, "Hàng", "%d kiện trên tàu" % n if n > 0 else "Chưa chất hàng")
+	var cost := Game.fuel_cost()
+	match Game.fuel_state():
+		"ready":
+			_check_line(v, UIKit.GOOD, "Nhiên liệu", "Đã nạp")
+		"pumping":
+			_check_line(v, UIKit.ACCENT, "Nhiên liệu", "Đang nạp")
+		_:
+			_check_line(v, UIKit.LINE, "Nhiên liệu", "Chưa nạp · ra Kho nhiên liệu (%s)" % ("miễn phí" if cost == 0 else "%d xu" % cost))
+	_check_line(v, _band_color(Game.wind_band()), "Thời tiết", _wind_line())
+	box.add_child(panel)
+
+
+# ======================= Kho nhiên liệu, Trạm thông tin (docs/specs/ngay-phong.md) =======================
+
+static func fuel(box: VBoxContainer, _main: Control, can_act: bool) -> void:
+	var p := Game.planet()
+	var sh := Game.ship()
+	var cost := Game.fuel_cost()
+	var state := Game.fuel_state()
+	var why := Game.fuel_block()
+	var right: Control
+	match state:
+		"ready":
+			right = UIKit.tag("Đã nạp", UIKit.GOOD)
+		"pumping":
+			right = UIKit.tag("Đang nạp", UIKit.ACCENT)
+		_:
+			if not can_act:
+				right = UIKit.tag("Chưa nạp", UIKit.MUTE)
+			elif cost == 0:
+				right = UIKit.btn("Nạp", "Primary", Game.buy_fuel, why != "")
+			else:
+				right = _price_btn(cost, "coin", "Primary", Game.buy_fuel, why != "")
+	var row := _row(IconView.make_tex(Art.ship(String(sh.id)), Vector2(30, 56)), "Tàu %s đi %s" % [sh.name, p.name],
+		"Nhiên liệu cho một chuyến: %s" % ("miễn phí" if cost == 0 else "%d xu" % cost), right)
+	var v: VBoxContainer = row.get_child(0).get_child(1)
+	v.add_child(UIKit.bar(Game.fuel_progress(), 8, UIKit.GOOD if state == "ready" else UIKit.ACCENT))
+	box.add_child(row)
+	if state == "none" and why != "":
+		_hint(box, why, UIKit.BAD)
+	elif state == "none" and not can_act:
+		_hint(box, "Lái xe tới Kho nhiên liệu để nạp.")
+	elif state == "pumping":
+		_hint(box, "Xe bồn đang bơm sang bệ: mất khoảng %d giây." % roundi(GameData.FUEL_SECONDS))
+	elif state == "ready":
+		_hint(box, "Tàu đã đầy nhiên liệu. Ra Bệ phóng khi đủ hàng và gió thuận.")
+	_hint(box, "Đổi tàu hoặc đổi điểm đến thì nhiên liệu được xả và hoàn đủ tiền.")
+
+
+static func weather(box: VBoxContainer, _main: Control) -> void:
+	var sh := Game.ship()
+	var band := Game.wind_band()
+	var names := ["Gió thuận", "Phóng liều", "Đóng bãi"]
+	var big := UIKit.lbl("%d%%" % roundi(Game.wind_now()), "Title")
+	box.add_child(_row(IconView.make("wind", 40, UIKit.INK), "Sức gió hiện tại", "Tàu %s chịu được tới %d%%" % [sh.name, roundi(Game.wind_limit())], big))
+	var tagrow := UIKit.hbox(8)
+	tagrow.add_child(UIKit.tag(String(names[band]), _band_color(band)))
+	var line := UIKit.lbl(_wind_line(), "Muted", true)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tagrow.add_child(line)
+	box.add_child(tagrow)
+
+	# NP-R10: dải dự báo 3 ngày, mỗi cột một phần tư ngày, cao theo sức gió, màu theo vùng của tàu đang dùng.
+	_section(box, "Dự báo 3 ngày tới")
+	var now := float(Game.s.day)
+	var strip := UIKit.panel("RowDim")
+	var sv := UIKit.vbox(4)
+	strip.add_child(sv)
+	var bars := UIKit.hbox(4)
+	bars.custom_minimum_size.y = 72
+	sv.add_child(bars)
+	for i in 12:
+		var w := Game.wind_at(now + (float(i) + 0.5) * 0.25)
+		var col := UIKit.vbox(0)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.alignment = BoxContainer.ALIGNMENT_END
+		var bar := Panel.new()
+		bar.custom_minimum_size = Vector2(0, 6.0 + 62.0 * clampf(w / 100.0, 0.0, 1.0))
+		bar.add_theme_stylebox_override("panel", UIKit.flat(_band_color(Game.wind_band_of(w)), Color(0, 0, 0, 0), 0, 4))
+		col.add_child(bar)
+		bars.add_child(col)
+	var days := UIKit.hbox(4)
+	for d in 3:
+		var dl := UIKit.lbl(["Trong 1 ngày tới", "Ngày thứ 2", "Ngày thứ 3"][d], "Small")
+		dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		days.add_child(dl)
+	sv.add_child(days)
+	box.add_child(strip)
+	_hint(box, "Xanh: phóng bình thường. Cam: phóng được nhưng vùng xanh hẹp và trôi nhanh. Đỏ: bãi phóng đóng.")
+	_section(box, "Giới hạn gió của từng tàu")
+	for s2 in GameData.SHIPS:
+		var owned := Game.owns_ship(String(s2.id))
+		box.add_child(_row(IconView.make_tex(Art.ship(String(s2.id)), Vector2(22, 40)), String(s2.name), "Đang dùng" if String(s2.id) == String(Game.s.ship) else ("Đã có" if owned else "Chưa mua"),
+			UIKit.lbl("%d%%" % int(s2.wind), "Num"), not owned))
 
 
 # ======================= Kết quả chuyến bay =======================
@@ -441,6 +607,8 @@ static func result(box: VBoxContainer, main: Control, res: Dictionary) -> void:
 			lines.append(["Hạ cánh", "êm"])
 		"auto":
 			lines.append(["Hạ cánh", "tàu tự đáp"])
+		"orbit":
+			lines.append(["Giao hàng", "thả trên quỹ đạo, trạm ISS bắt lấy"])
 		"hard":
 			lines.append(["Hạ cánh", "chạm mạnh, xe còn %d%% pin" % roundi(GameData.HARD_BATTERY * 100.0)])
 	if not done.is_empty():

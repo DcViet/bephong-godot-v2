@@ -4,14 +4,15 @@ extends SceneTree
 ## Chạy xong thì: godot --headless --path . --import, rồi tools/gen_buildings.gd (cập nhật data/building_art).
 ##
 ## Thư mục nguồn có file .gdignore nên Godot không tự nhập ảnh trong đó; chỉ những gì công cụ này ghi ra mới vào game:
-##   <tên>.png                  công trình, xe, tàu, khoang hồi về của bộ gốc và của phần mở rộng (expansion/runtime): chép nguyên
+##   <tên>.png                  xe, tàu, khoang hồi về của bộ gốc và của phần mở rộng (expansion/runtime): chép nguyên.
+##                              Công trình: GỠ tấm nền đất đỏ vẽ sẵn dưới chân (_strip_plate), chỉ giữ thân công trình và bóng đổ của nó,
+##                              để công trình đứng thẳng trên mặt sân của bản đồ thay vì mỗi cái mang một ô nền riêng
 ##   tiles/                     ô nền: chép nguyên
 ##   crates/ items_*/ ui_icons/ planets/   ảnh trong ô 256 × 256: cắt sát phần đặc rồi đệm thành hình vuông,
 ##                              để mã vẽ chỉ cần đặt ảnh vào đúng ô vuông của biểu tượng
 ##   motion/<tên>.png           12 tấm chuyển động của phần mở rộng (mỗi tấm 12 khung): chép nguyên
 ##   launch_pad.png             bệ phóng + tàu Chim Sẻ ghép sẵn (ảnh của công trình "launch_pad" ở sân thử F9)
-##   sites/<id>.png             công trình thu nửa cỡ, tấm nền đổi sang màu thép: điểm giao ở màn giao hàng
-##                              (nền đất đỏ chỉ hợp với sao Hỏa; thép thì đặt ở đâu cũng được)
+##   sites/<id>.png             công trình (đã gỡ tấm nền) thu nửa cỡ: điểm giao ở màn giao hàng
 ##   promo/loading.png          tranh màn hình tải, thu về 1280 × 720 (Godot chỉ nhận PNG làm màn hình khởi động)
 ##   app_icon.png               biểu tượng ứng dụng 512 × 512
 ##   sprite_meta.json           điểm neo của bộ gốc GỘP với phần mở rộng (công trình mới, xe mới thành "objects", "animations"),
@@ -34,9 +35,13 @@ const SITE_BUILDINGS: Array = ["control_tower", "communications_center", "defens
 const ATTACH := {"antenna_tracking": ["communications_center", 1.0], "solar_glass_reflection": ["power_plant", 1.44], "hangar_door": ["hangar", 1.17]}
 ## Sai khác trung bình mỗi điểm ảnh (tổng ba kênh màu, 0…3) lớn hơn mức này thì coi như không khớp, không ghi "attach".
 const MATCH_MAX := 0.2
-## Màu thép của tấm nền điểm giao (ứng với độ sáng trung bình của nền đất đỏ gốc).
-const PLATE_STEEL := Color(0.62, 0.65, 0.69)
-const PLATE_LUM := 0.5
+## Bóng đổ giữ lại khi gỡ tấm nền: chỗ nền tối hơn SHADOW_FROM lần độ sáng nền thì thành bóng đen mờ, đậm dần tới SHADOW_MAX.
+const SHADOW_FROM := 0.8
+const SHADOW_SPAN := 0.35
+const SHADOW_MAX := 0.5
+## Gạch nền có sắc độ (hue) rất đều; vòm đất và ụ đất phủ trên vài công trình đỏ hơn một chút (hue thấp hơn chừng 0,006).
+## Chỉ loang qua điểm có hue không thấp hơn hue của gạch quá mức này.
+const PLATE_HUE_BELOW := 0.0035
 const ALPHA_MIN := 16    # điểm ảnh mờ hơn mức này (0…255) coi như trong suốt khi tìm khung bao
 
 var _meta: Dictionary = {}
@@ -79,6 +84,8 @@ func _initialize() -> void:
 	for anim_name in _meta.animations:
 		_measure_animation(String(anim_name))
 
+	for id in _meta.buildings:
+		_strip_plate(String(id))
 	_compose_pad()
 	for id in SITE_BUILDINGS:
 		_site(String(id))
@@ -254,7 +261,7 @@ func _match_error(pts: Array, base: Image, ox: int, oy: int, stop_at: float) -> 
 
 ## Bệ phóng có sẵn tàu Chim Sẻ: đặt chân tàu trùng điểm rocket_foot_px của bệ (vẽ bệ trước, tàu sau).
 func _compose_pad() -> void:
-	var pad := _load(SRC + "runtime/launch_pad_empty.png")
+	var pad := _load(DST + "launch_pad_empty.png")    # ảnh đã gỡ tấm nền ở bước trên
 	var ship := _load(SRC + "runtime/ship_se.png")
 	if pad == null or ship == null:
 		return
@@ -268,28 +275,190 @@ func _is_red_ground(c: Color) -> bool:
 	return c.r > c.g * 1.1 and c.g > c.b * 1.05 and c.s > 0.2 and c.h < 0.12
 
 
-## Điểm giao: đổi tấm nền (mặt trên và hai mặt bên phía trước) từ đất đỏ sang thép, giữ nguyên độ sáng tối; rồi thu nửa cỡ.
-## Chỉ đổi màu từ mép sau của tấm nền trở xuống, nên chi tiết màu cam ở phần trên của công trình không bị ảnh hưởng.
-func _site(id: String) -> void:
-	var img := _load(DST + "%s.png" % id)    # ảnh đã chép vào DST ở bước trên (bộ gốc hoặc phần mở rộng)
-	if img == null or not (_meta.buildings as Dictionary).has(id):
+## Điểm nằm trong vùng `poly` (đa giác lồi) hay không.
+func _in_poly(p: Vector2, poly: PackedVector2Array) -> bool:
+	return Geometry2D.is_point_in_polygon(p, poly)
+
+
+## Gỡ tấm nền đất đỏ vẽ sẵn dưới chân công trình `id` (ảnh đã chép vào DST), ghi đè ảnh đó.
+## Tấm nền gồm mặt trên (tứ giác plate_top_corners_px) và hai mặt bên phía trước (bề dày tấm).
+##   1. Loang màu từ các điểm chắc chắn là nền (sát bốn góc, dọc các cạnh, ngay dưới hai cạnh trước) qua các điểm màu đất đỏ:
+##      chi tiết màu cam trên thân công trình không dính liền với nền nên không bị đụng tới.
+##   2. Trên mặt trên: chỗ nền sáng bình thường thành trong suốt; chỗ nền tối hẳn (bóng công trình đổ xuống) thành bóng đen mờ.
+##   3. Mặt bên: trong suốt hẳn. Mảnh nền còn sót giữa các chân công trình (không dính liền) thì gỡ theo màu giống nền.
+func _strip_plate(id: String) -> void:
+	var img := _load(DST + "%s.png" % id)
+	if img == null:
 		return
 	var cn: Dictionary = _meta.buildings[id].plate_top_corners_px
 	var l := _vec(cn.left)
 	var r := _vec(cn.right)
 	var b := _vec(cn.back)
-	for x in img.get_width():
-		var fx := float(x)
-		var y_back := b.y
-		if fx <= b.x:
-			y_back = lerpf(l.y, b.y, clampf(inverse_lerp(l.x, b.x, fx), 0.0, 1.0))
-		else:
-			y_back = lerpf(b.y, r.y, clampf(inverse_lerp(b.x, r.x, fx), 0.0, 1.0))
-		for y in range(maxi(0, floori(y_back) - 3), img.get_height()):
-			var c := img.get_pixel(x, y)
-			if c.a < 0.02 or not _is_red_ground(c):
+	var f := _vec(cn.front)
+	var centre := (l + r) * 0.5
+	var top := PackedVector2Array([l, b, r, f])
+	var w := img.get_width()
+	var h := img.get_height()
+
+	var seeds: Array = []
+	for c in [l, b, r, f]:
+		seeds.append((c as Vector2).lerp(centre, 0.07))
+	for e in [[l, b], [b, r], [r, f], [f, l]]:
+		for t in [0.2, 0.35, 0.5, 0.65, 0.8]:
+			seeds.append((e[0] as Vector2).lerp(e[1] as Vector2, float(t)).lerp(centre, 0.05))
+	for e in [[l, f], [f, r]]:
+		for t in [0.15, 0.3, 0.5, 0.7, 0.85]:
+			seeds.append((e[0] as Vector2).lerp(e[1] as Vector2, float(t)) + Vector2(0, 6))
+
+	# Sắc độ của gạch nền: trung vị hue ở các điểm mầm nằm trên mặt trên, sáng (không dính bóng).
+	var seed_hues: Array = []
+	for sd in seeds:
+		var sp := Vector2i((sd as Vector2).round())
+		if sp.x < 0 or sp.y < 0 or sp.x >= w or sp.y >= h:
+			continue
+		var sc := img.get_pixel(sp.x, sp.y)
+		if sc.a > 0.9 and _is_red_ground(sc) and sc.get_luminance() > 0.5:
+			seed_hues.append(sc.h)
+	if seed_hues.size() < 4:
+		push_error("Không tìm thấy tấm nền trong ảnh " + id)
+		_fail += 1
+		return
+	seed_hues.sort()
+	var hue_min: float = float(seed_hues[seed_hues.size() / 2]) - PLATE_HUE_BELOW
+
+	var seen := PackedByteArray()
+	seen.resize(w * h)
+	var stack := PackedInt32Array()
+	for sd in seeds:
+		var p := Vector2i((sd as Vector2).round())
+		if p.x < 0 or p.y < 0 or p.x >= w or p.y >= h or seen[p.y * w + p.x] == 1:
+			continue
+		var c0 := img.get_pixel(p.x, p.y)
+		if c0.a > 0.02 and _is_red_ground(c0) and c0.h >= hue_min:
+			seen[p.y * w + p.x] = 1
+			stack.append(p.y * w + p.x)
+	while not stack.is_empty():
+		var i := stack[stack.size() - 1]
+		stack.remove_at(stack.size() - 1)
+		var x := i % w
+		var y := i / w
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var q: Vector2i = Vector2i(x, y) + (d as Vector2i)
+			if q.x < 0 or q.y < 0 or q.x >= w or q.y >= h:
 				continue
-			var k := c.get_luminance() / PLATE_LUM
-			img.set_pixel(x, y, Color(clampf(PLATE_STEEL.r * k, 0.0, 1.0), clampf(PLATE_STEEL.g * k, 0.0, 1.0), clampf(PLATE_STEEL.b * k, 0.0, 1.0), c.a))
+			var j := q.y * w + q.x
+			if seen[j] == 1:
+				continue
+			var c1 := img.get_pixel(q.x, q.y)
+			if c1.a > 0.02 and _is_red_ground(c1) and (c1.h >= hue_min or c1.a < 0.9):
+				seen[j] = 1
+				stack.append(j)
+
+	# Độ sáng, sắc độ và độ đậm của mặt nền lúc không bị che bóng: lấy quanh mức 70% các điểm nền trên mặt trên.
+	var lums: Array = []
+	for y in range(0, h, 3):
+		for x in range(0, w, 3):
+			if seen[y * w + x] == 1 and _in_poly(Vector2(x, y), top):
+				lums.append(img.get_pixel(x, y).get_luminance())
+	if lums.size() < 20:
+		push_error("Không tìm thấy tấm nền trong ảnh " + id)
+		_fail += 1
+		return
+	lums.sort()
+	var lum0: float = lums[int(float(lums.size()) * 0.7)]
+	var hue := 0.0
+	var sat := 0.0
+	var cnt := 0
+	for y in range(0, h, 3):
+		for x in range(0, w, 3):
+			if seen[y * w + x] == 1 and _in_poly(Vector2(x, y), top):
+				var cs := img.get_pixel(x, y)
+				if absf(cs.get_luminance() - lum0) < 0.04:
+					hue += cs.h
+					sat += cs.s
+					cnt += 1
+	hue /= float(maxi(1, cnt))
+	sat /= float(maxi(1, cnt))
+
+	# Lượt 1: mỗi điểm là thân công trình (solid), hay nền sẽ gỡ kèm mức bóng (shade), hay vốn trong suốt.
+	var gone := 0
+	var shade := PackedFloat32Array()
+	shade.resize(w * h)
+	var solid := PackedByteArray()
+	solid.resize(w * h)
+	var plate := PackedByteArray()
+	plate.resize(w * h)
+	for y in h:
+		for x in w:
+			var c := img.get_pixel(x, y)
+			if c.a <= 0.0:
+				continue
+			var i := y * w + x
+			var on_top := _in_poly(Vector2(x, y), top)
+			if seen[i] == 1:
+				plate[i] = 1
+				if on_top:
+					shade[i] = clampf((SHADOW_FROM - c.get_luminance() / lum0) / SHADOW_SPAN, 0.0, 1.0) * c.a
+			elif on_top and _is_red_ground(c) and c.h >= hue_min and absf(c.h - hue) < 0.02 and absf(c.s - sat) < 0.12 and absf(c.get_luminance() / lum0 - 0.95) < 0.2:
+				plate[i] = 1    # mảnh nền lọt giữa các chân công trình
+			elif not on_top and c.r > c.g * 1.05 and c.g > c.b and _under_front_edge(Vector2(x, y), l, f, r):
+				plate[i] = 1    # mặt bên của tấm nền (bề dày tấm), sẫm và đỏ hơn mặt trên nên bước loang không tới
+			elif c.a > 0.5:
+				solid[i] = 1
+	# Nét mảnh màu đất còn sót trên mặt nền (đường kẻ giữa các viên gạch, viền tấm): điểm nào bị kẹp giữa hai phía đều là nền thì gỡ.
+	var across := [Vector2i(3, 0), Vector2i(0, 3), Vector2i(2, 2), Vector2i(2, -2)]
+	var thin := PackedInt32Array()
+	for y in range(3, h - 3):
+		for x in range(3, w - 3):
+			var i := y * w + x
+			if solid[i] == 0 or not _is_red_ground(img.get_pixel(x, y)):
+				continue
+			for d in across:
+				var dv: Vector2i = d
+				if plate[(y + dv.y) * w + x + dv.x] == 1 and plate[(y - dv.y) * w + x - dv.x] == 1:
+					thin.append(i)
+					break
+	for i in thin:
+		solid[i] = 0
+		plate[i] = 1
+	# Lượt 2: bóng chỉ giữ ở mảng tối rộng. Đường kẻ ô và viền tấm nền là nét mảnh: quanh nó là nền sáng nên mức bóng nhỏ nhất
+	# trong vùng lân cận bằng 0 và nét đó biến mất. Thân công trình ở cạnh được tính là tối, để bóng sát chân công trình vẫn còn.
+	var near := [Vector2i(3, 0), Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3), Vector2i(2, 2), Vector2i(-2, 2), Vector2i(2, -2), Vector2i(-2, -2)]
+	for y in h:
+		for x in w:
+			var i := y * w + x
+			if plate[i] == 0:
+				continue
+			var keep := shade[i]
+			if keep > 0.0:
+				for d in near:
+					var q: Vector2i = Vector2i(x, y) + (d as Vector2i)
+					if q.x < 0 or q.y < 0 or q.x >= w or q.y >= h:
+						keep = 0.0
+						break
+					var j := q.y * w + q.x
+					if solid[j] == 0:
+						keep = minf(keep, shade[j])
+					if keep <= 0.0:
+						break
+			img.set_pixel(x, y, Color(0, 0, 0, keep * SHADOW_MAX))
+			gone += 1
+	print("  %s: gỡ %d điểm ảnh nền (độ sáng nền %.2f)" % [id, gone, lum0])
+	_save(img, DST + "%s.png" % id)
+
+
+## Điểm `p` nằm trong dải ngay dưới hai cạnh trước của mặt nền (trái → trước → phải), tức là trên mặt bên của tấm nền.
+func _under_front_edge(p: Vector2, l: Vector2, f: Vector2, r: Vector2) -> bool:
+	if p.x < l.x - 2.0 or p.x > r.x + 2.0:
+		return false
+	var y_edge := lerpf(l.y, f.y, clampf(inverse_lerp(l.x, f.x, p.x), 0.0, 1.0)) if p.x <= f.x else lerpf(f.y, r.y, clampf(inverse_lerp(f.x, r.x, p.x), 0.0, 1.0))
+	return p.y >= y_edge - 2.0 and p.y <= y_edge + 30.0
+
+
+## Điểm giao: ảnh công trình (đã gỡ tấm nền) thu nửa cỡ.
+func _site(id: String) -> void:
+	var img := _load(DST + "%s.png" % id)
+	if img == null or not (_meta.buildings as Dictionary).has(id):
+		return
 	img.resize(img.get_width() / 2, img.get_height() / 2, Image.INTERPOLATE_LANCZOS)
 	_save(img, DST + "sites/%s.png" % id)

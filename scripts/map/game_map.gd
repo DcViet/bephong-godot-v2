@@ -88,7 +88,7 @@ static func forget(map_id: String) -> void:
 
 static func _read_actor(src: Dictionary) -> Dictionary:
 	var a: Dictionary = src.duplicate()
-	for k in ["Location", "Size"]:
+	for k in ["Location", "Size", "Door"]:
 		if a.has(k) and a[k] is Array:
 			var arr: Array = a[k]
 			a[k] = Vector2(float(arr[0]), float(arr[1]))
@@ -99,7 +99,7 @@ static func _read_actor(src: Dictionary) -> Dictionary:
 
 static func _write_actor(src: Dictionary) -> Dictionary:
 	var a: Dictionary = src.duplicate()
-	for k in ["Location", "Size"]:
+	for k in ["Location", "Size", "Door"]:
 		if a.has(k) and a[k] is Vector2:
 			var v: Vector2 = a[k]
 			a[k] = [snappedf(v.x, 0.01), snappedf(v.y, 0.01)]
@@ -209,6 +209,14 @@ func slot(key: String) -> Rect2:
 	if a.is_empty():
 		return Rect2()
 	return Rect2(a.Location as Vector2, a.Size as Vector2)
+
+
+## Ô cửa mà bản đồ chỉ định cho chỗ đặt này (khoá "Door" của actor); (−1, −1) nếu bản đồ không chỉ định.
+func slot_door(key: String) -> Vector2i:
+	var a: Dictionary = _slots.get(key, {})
+	if a.is_empty() or not (a.get("Door") is Vector2):
+		return Vector2i(-1, -1)
+	return Vector2i(a.Door as Vector2)
 
 
 func has_slot(key: String) -> bool:

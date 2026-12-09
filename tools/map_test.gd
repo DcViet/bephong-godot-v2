@@ -23,6 +23,43 @@ func _footprint(building_id: StringName) -> Vector2i:
 	return d.footprint if d != null else Vector2i.ZERO
 
 
+## Ảnh của một công trình đặt trên nền `r` (ô lưới): ảnh gốc, góc trên trái của ảnh và khung phần nhìn thấy, theo toạ độ thế giới.
+func _sprite_at(d: BuildingDef, r: Rect2) -> Dictionary:
+	var art := d.art
+	var img := art.texture.get_image()
+	if img.is_compressed():
+		img.decompress()
+	var c := r.get_center()
+	var origin := Vector2((c.x - c.y) * 48.0, (c.x + c.y) * 24.0) - art.anchor * art.art_scale
+	var used := img.get_used_rect()
+	return {"img": img, "k": art.art_scale, "origin": origin, "box": Rect2(origin + Vector2(used.position) * art.art_scale, Vector2(used.size) * art.art_scale)}
+
+
+func _alpha_at(s: Dictionary, w: Vector2) -> float:
+	var img: Image = s.img
+	var p := Vector2i(((w - (s.origin as Vector2)) / float(s.k)).floor())
+	if p.x < 0 or p.y < 0 or p.x >= img.get_width() or p.y >= img.get_height():
+		return 0.0
+	return img.get_pixel(p.x, p.y).a
+
+
+## Diện tích (px² thế giới) mà hai ảnh cùng có điểm ảnh đặc, lấy mẫu mỗi 4 px.
+func _overlap_area(a: Dictionary, b: Dictionary) -> int:
+	var r := (a.box as Rect2).intersection(b.box as Rect2)
+	if r.size.x <= 0.0 or r.size.y <= 0.0:
+		return 0
+	var n := 0
+	var y := r.position.y + 2.0
+	while y < r.end.y:
+		var x := r.position.x + 2.0
+		while x < r.end.x:
+			if _alpha_at(a, Vector2(x, y)) > 0.5 and _alpha_at(b, Vector2(x, y)) > 0.5:
+				n += 1
+			x += 4.0
+		y += 4.0
+	return n * 16
+
+
 func _images_ok(ts: MapTileset, need_all: bool) -> bool:
 	for k in ts.templates:
 		var img: String = String((ts.templates[k] as Dictionary).image)
@@ -122,6 +159,84 @@ func _run() -> void:
 	_check(debris_ok, "đồ đổ nát (Debris) chỉ nằm trong khu đất giải tỏa được")
 	_check(scenery_ok and int(counts.get("building", 0)) == 8, "8 công trình làm cảnh có trong danh mục, đúng cỡ nền, nằm ngoài sân và không đè lên đường")
 	_check(sprites_ok, "ảnh lẻ đặt trong sân (xe nâng, kiện hàng) đều có trong bộ hình")
+
+	print("Ảnh công trình không đè nhau trên màn hình")
+	# Sáu công trình đang vẽ trong sân (pad2, pad3 là chỗ dành sẵn, chưa vẽ) và tám công trình làm cảnh quanh căn cứ.
+	var shown: Array = []
+	for k in ["pad1", "ctrl", "shop", "asm", "wx", "fuel"]:
+		var sp := _sprite_at(BuildingCatalog.get_def(m.slot_building(k)), m.slot(k))
+		sp["name"] = k
+		sp["yard"] = true
+		shown.append(sp)
+	for a in m.actors_of("building"):
+		var sp2 := _sprite_at(BuildingCatalog.get_def(StringName(String(a.Building))), Rect2(a.Location as Vector2, a.Size as Vector2))
+		sp2["name"] = String(a.Building)
+		sp2["yard"] = false
+		shown.append(sp2)
+	var worst_yard := 0
+	var worst_all := 0
+	var worst_name := ""
+	for i in shown.size():
+		for j in i:
+			var area := _overlap_area(shown[i], shown[j])
+			if area > worst_all:
+				worst_all = area
+				worst_name = "%s × %s" % [String(shown[j].name), String(shown[i].name)]
+			if bool(shown[i].yard) or bool(shown[j].yard):
+				worst_yard = maxi(worst_yard, area)
+	_check(worst_yard == 0, "không điểm ảnh nào của công trình trong sân đè lên công trình khác (đè nhiều nhất %d px²)" % worst_yard)
+	_check(worst_all <= 400, "công trình làm cảnh cũng không che nhau (đè nhiều nhất %d px²%s)" % [worst_all, "" if worst_name == "" else ": " + worst_name])
+
+	print("Quy hoạch sân theo sân bay vũ trụ")
+	var o := 17    # ô gốc của khu căn cứ
+	var avenue_ok := m.template_at(Vector2i(o - 1, o + 9)) == 2 and m.template_at(Vector2i(o + 16, o + 9)) == 2
+	for ax in range(0, 16):
+		if m.terrain_at(Vector2i(o + ax, o + 9)) != "Road":
+			avenue_ok = false
+	_check(avenue_ok, "phố chính cắt ngang sân, hai đầu nối vào đường dịch vụ bằng ngã tư")
+	var pad_r := m.slot("pad1")
+	var pad_door := m.slot_door("pad1")
+	var crawler_ok := pad_door.y == int(pad_r.end.y) and absf(float(pad_door.x) + 0.5 - pad_r.get_center().x) < 0.01
+	for cy in range(pad_door.y, o + 10):
+		if m.terrain_at(Vector2i(pad_door.x, cy)) != "Road":
+			crawler_ok = false
+	_check(crawler_ok, "đường vận chuyển chạy thẳng từ phố chính lên giữa mặt trước bệ phóng, cửa bệ nằm ở đầu đường")
+	var row_ok := true
+	for k in ["asm", "ctrl", "shop"]:
+		var sr := m.slot(k)
+		var sd := m.slot_door(k)
+		# Mặt trước sát phố chính, cửa là ô đường ngay trước mặt công trình.
+		if int(sr.end.y) != o + 9 or sd.y != o + 9 or sd.x < int(sr.position.x) or sd.x >= int(sr.end.x) or m.terrain_at(sd) != "Road":
+			row_ok = false
+	_check(row_ok, "Kho hàng, Đài chỉ huy, Xưởng đứng một hàng dọc phố chính, cửa mở ra mặt đường")
+	var fuel_r := m.slot("fuel")
+	var wx_r := m.slot("wx")
+	var gap := maxf(fuel_r.position.x - pad_r.end.x, pad_r.position.x - fuel_r.end.x)
+	_check(gap >= 1.0 and gap <= 2.0 and fuel_r.end.y <= pad_r.end.y, "kho nhiên liệu nằm ở rìa khu phóng, cách bệ một hai ô")
+	_check(wx_r.get_center().distance_to(pad_r.get_center()) > 10.0 and wx_r.position.y > float(o + 9), "trạm thông tin ở bên kia phố chính, xa bệ phóng hơn 10 ô")
+	var masts := m.actors_of("mast")
+	var masts_ok := masts.size() == 2
+	for ma in masts:
+		var mc: Vector2 = (ma.Location as Vector2) + Vector2(0.5, 0.5)
+		# Ngang hàng với bệ trên màn hình (x + y bằng nhau), lệch hẳn sang hai bên (x − y khác nhau), không đứng trên mặt đường.
+		if absf((mc.x + mc.y) - (pad_r.get_center().x + pad_r.get_center().y)) > 0.01 or absf((mc.x - mc.y) - (pad_r.get_center().x - pad_r.get_center().y)) < 3.0 or m.terrain_at(Vector2i(mc.floor())) == "Road":
+			masts_ok = false
+	_check(masts_ok, "hai cột thu lôi đứng hai bên bệ phóng, không che tên lửa")
+	var shuttle: Dictionary = {}
+	for sa in m.actors_of("building"):
+		if String(sa.Building) == "space_shuttle":
+			shuttle = sa
+	var runway_ok := not shuttle.is_empty()
+	if runway_ok:
+		var sh := Rect2(shuttle.Location as Vector2, shuttle.Size as Vector2)
+		var mid_x := int(sh.get_center().x)
+		var len := 0
+		var ry := int(sh.end.y) + 1
+		while m.terrain_at(Vector2i(mid_x, ry)) == "Road" and m.terrain_at(Vector2i(mid_x - 1, ry)) == "Road" and m.terrain_at(Vector2i(mid_x + 1, ry)) == "Road":
+			len += 1
+			ry += 1
+		runway_ok = len >= 6
+	_check(runway_ok, "tàu con thoi đỗ ở đầu một đường băng rộng ba làn, dài ít nhất 6 ô")
 
 	print("Khu bãi phế liệu (BPL-R8)")
 	var zs := m.actors_of("salvage_zone")

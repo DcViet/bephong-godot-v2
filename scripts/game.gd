@@ -2,6 +2,7 @@ extends Node
 ## Trạng thái và luật chơi (autoload "Game"). Không vẽ gì: cảnh (WorldView) và giao diện (main.gd) nghe tín hiệu.
 ## Thiết kế: docs/specs/tram-van-tai.md (TVT). Đã có: giai đoạn 1 (đồng hồ ngày, hồ sơ hành tinh, bảng đơn hàng hóa, sức chở theo năng lượng,
 ## xe chở kiện) và màn giao hàng (mục 8.4: hạ cánh, xe robot đi giao). Chưa có: thời gian bay và cửa sổ phóng (giai đoạn 2), hành khách (3), uy tín tuyến (5).
+## Bản thử "ngày phóng" (docs/specs/ngay-phong.md, NP): trước khi phóng phải nạp nhiên liệu ở Kho nhiên liệu (buy_fuel, pump) và gió không quá sức tàu (wind_*).
 ##
 ## Vòng chơi: nhận đơn ở Đài chỉ huy (accept_order) → kiện nằm ở Kho → xe lấy kiện (rover_load) → chất lên tàu ở bệ (ship_load)
 ## → start_launch() → người chơi giữ lực đẩy (WorldView). Lên tới nơi thì begin_mission(): tàu hạ cánh (mission_landed), xe robot lấy kiện ở tàu
@@ -67,6 +68,7 @@ func load_game() -> bool:
 		s.v = SAVE_VERSION
 	launching = false
 	mission = {}
+	_knots.clear()
 	return true
 
 
@@ -117,7 +119,9 @@ func new_game() -> void:
 		"board": [], "accepted": [], "drops": [], "album": {}, "quests": [],
 		"boost": false, "launches": 0, "delivered": 0, "next_id": 1,
 		"cubes": 0, "load": 0, "salvaged": 0, "heaps": [], "zone_total": {},
+		"wx_seed": int(rng.randi()),
 	}
+	_knots.clear()
 	_gen_heaps()
 	for i in 4:
 		(s.board as Array).append(_gen_order())
@@ -218,6 +222,7 @@ func set_dest(id: String) -> void:
 	if not on_ship().is_empty():
 		toast.emit("Dỡ hàng khỏi tàu trước khi đổi điểm đến.")
 		return
+	_drain_fuel()
 	s.dest = id
 	commit()
 
@@ -235,6 +240,7 @@ func cycle_ship(step: int) -> void:
 	if not on_ship().is_empty():
 		toast.emit("Dỡ hàng khỏi tàu trước khi đổi tàu.")
 		return
+	_drain_fuel()
 	s.ship = owned[posmod(owned.find(s.ship) + step, owned.size())]
 	commit()
 
@@ -253,6 +259,7 @@ func buy_ship(id: String) -> void:
 	s.coins = int(s.coins) - int(sh.price)
 	(s.ships as Array).append(id)
 	if on_ship().is_empty():
+		_drain_fuel()
 		s.ship = id
 	toast.emit("Đã mua tàu %s (%d ô)." % [sh.name, int(sh.slots)])
 	commit()
@@ -513,9 +520,178 @@ func launch_block() -> String:
 		return "Chưa chất hàng lên tàu"
 	if (s.drops as Array).size() >= GameData.MAX_DROPS:
 		return "Còn %d khoang hồi về chưa nhặt" % (s.drops as Array).size()
+	# Phiếu phóng (NP mục 1): nhiên liệu nạp ở Kho nhiên liệu, và gió không được quá vùng "phóng liều" của tàu.
+	match fuel_state():
+		"none":
+			return "Chưa nạp nhiên liệu: ra Kho nhiên liệu"
+		"pumping":
+			return "Đang nạp nhiên liệu"
+	if wind_band() == 2:
+		return "Bão bụi %d%%: bãi phóng đóng" % roundi(wind_now())
+	return ""
+
+
+# ======================= Ngày phóng: nhiên liệu và thời tiết (docs/specs/ngay-phong.md, NP) =======================
+
+## Kiểm thử đặt số này (0…100) để cố định sức gió; −1 = gió thật theo hạt giống của ván.
+var wind_fixed := -1.0
+var _knots: Dictionary = {}    # số ngày → mốc gió giữa ngày đó (nhớ lại để khỏi dựng bộ sinh số mỗi khung hình)
+
+
+## Nhiên liệu của tàu đang dùng cho điểm đến đang chọn: "none" (chưa nạp), "pumping" (đang nạp), "ready" (đã nạp xong).
+func fuel_state() -> String:
+	var f: Dictionary = s.get("fuel", {})
+	if f.is_empty() or String(f.dest) != String(s.dest) or String(f.ship) != String(s.ship):
+		return "none"
+	return "pumping" if float(f.left) > 0.0 else "ready"
+
+
+## 0…1: đã nạp được bao nhiêu (1 khi đã xong, 0 khi chưa nạp).
+func fuel_progress() -> float:
+	match fuel_state():
+		"ready":
+			return 1.0
+		"pumping":
+			return clampf(1.0 - float(s.fuel.left) / GameData.FUEL_SECONDS, 0.0, 1.0)
+	return 0.0
+
+
+## Lý do chưa nạp được ("" = nạp được).
+func fuel_block() -> String:
+	var p := planet()
+	if launching:
+		return "Đang phóng"
+	if fuel_state() != "none":
+		return "Tàu đã có nhiên liệu"
+	if not bool(p.ready):
+		return "Tuyến này chưa mở"
+	if not planet_unlocked(p):
+		return "Mở ở cấp %d" % int(p.level)
+	if cap_now() < 1:
+		return "Tàu %s không tới được đây" % ship().name
 	if int(s.coins) < fuel_cost():
 		return "Thiếu xu mua nhiên liệu"
 	return ""
+
+
+## NP-R1: trả tiền và bắt đầu nạp nhiên liệu cho tàu đang dùng, đi điểm đến đang chọn.
+func buy_fuel() -> bool:
+	var why := fuel_block()
+	if why != "":
+		toast.emit(why + ".")
+		return false
+	var cost := fuel_cost()
+	s.coins = int(s.coins) - cost
+	s.fuel = {"dest": String(s.dest), "ship": String(s.ship), "paid": cost, "left": GameData.FUEL_SECONDS}
+	commit()
+	return true
+
+
+## NP-R2: nạp theo giây thực. main.gd gọi mỗi khung khi người chơi đang ở căn cứ, kể cả lúc mở thẻ.
+func pump(delta: float) -> void:
+	if fuel_state() != "pumping" or delta <= 0.0:
+		return
+	s.fuel.left = maxf(0.0, float(s.fuel.left) - delta)
+	if float(s.fuel.left) <= 0.0:
+		toast.emit("Tàu %s đã nạp xong nhiên liệu." % ship().name)
+		commit()
+
+
+## NP-R3: xả nhiên liệu đã nạp và hoàn đủ tiền (gọi trước khi đổi tàu hoặc đổi điểm đến). Không tự commit.
+func _drain_fuel() -> void:
+	var f: Dictionary = s.get("fuel", {})
+	if f.is_empty():
+		return
+	s.coins = int(s.coins) + int(f.paid)
+	s.erase("fuel")
+	if int(f.paid) > 0:
+		toast.emit("Đã xả nhiên liệu, hoàn %d xu." % int(f.paid))
+
+
+## NP-R6: mốc gió giữa ngày `d`. Chỉ phụ thuộc hạt giống của ván và số ngày, nên dự báo luôn đúng.
+func _wind_knot(d: int) -> float:
+	if d <= GameData.WIND_CALM_DAYS:
+		return GameData.WIND_CALM
+	if _knots.has(d):
+		return float(_knots[d])
+	var r := RandomNumberGenerator.new()
+	r.seed = int(s.get("wx_seed", 1)) * 1000003 + d * 7919
+	var roll := r.randf()
+	var w := r.randf_range(5.0, 25.0)
+	if roll >= 0.8:
+		w = r.randf_range(60.0, 95.0)
+	elif roll >= 0.5:
+		w = r.randf_range(25.0, 50.0)
+	_knots[d] = w
+	return w
+
+
+## NP-R5: sức gió (0…100%) vào thời điểm `day` của đồng hồ trạm; giữa hai mốc giữa ngày thì chuyển mượt.
+func wind_at(day: float) -> float:
+	if wind_fixed >= 0.0:
+		return wind_fixed
+	var t := day - 0.5
+	var d := floori(t)
+	var f := t - float(d)
+	f = f * f * (3.0 - 2.0 * f)
+	return lerpf(_wind_knot(d), _wind_knot(d + 1), f)
+
+
+func wind_now() -> float:
+	return wind_at(float(s.day))
+
+
+## NP-R7: giới hạn gió của một tàu ("" = tàu đang dùng).
+func wind_limit(ship_id: String = "") -> float:
+	return float(GameData.ship(String(s.ship) if ship_id == "" else ship_id).wind)
+
+
+## NP-R8: vùng của sức gió `w` so với giới hạn của tàu đang dùng: 0 thuận, 1 phóng liều, 2 đóng bãi.
+func wind_band_of(w: float) -> int:
+	var lim := wind_limit()
+	if w <= lim:
+		return 0
+	return 1 if w <= lim + GameData.WIND_RISK_SPAN else 2
+
+
+func wind_band() -> int:
+	return wind_band_of(wind_now())
+
+
+## NP-R8: 0…1, gió hiện tại đã lấn vào vùng phóng liều bao nhiêu (0 = còn trong giới hạn).
+func wind_over() -> float:
+	return clampf((wind_now() - wind_limit()) / GameData.WIND_RISK_SPAN, 0.0, 1.0)
+
+
+## NP-R10: bao lâu nữa (ngày trạm) thì gió đổi giữa "trong giới hạn" và "vượt giới hạn" của tàu đang dùng.
+##   ok: hiện gió có trong giới hạn không. days: số ngày tới lúc đổi, −1 nếu 5 ngày tới không đổi.
+func wind_outlook() -> Dictionary:
+	var now := float(s.day)
+	var ok := wind_band() == 0
+	var t := 0.05
+	while t <= 5.0:
+		if (wind_band_of(wind_at(now + t)) == 0) != ok:
+			return {"ok": ok, "days": t}
+		t += 0.05
+	return {"ok": ok, "days": -1.0}
+
+
+## NP-R23: giá thuê lái tự động cho lần phóng tới (xu): 15% tiền công tối đa của một chuyến đầy trên tuyến đang chọn, ít nhất 15 xu.
+func auto_cost() -> int:
+	return maxi(GameData.AUTO_MIN, roundi(GameData.AUTO_RATE * float(cap_now()) * float(planet().pay)))
+
+
+## Thuê lái tự động cho lần phóng tới. Máy tính bay tự giữ ga theo từng pha; người chơi không phải giữ tay.
+func buy_auto() -> void:
+	if bool(s.get("auto", false)):
+		return
+	var cost := auto_cost()
+	if int(s.coins) < cost:
+		toast.emit("Chưa đủ xu: cần %d." % cost)
+		return
+	s.coins = int(s.coins) - cost
+	s.auto = true
+	commit()
 
 
 func buy_boost() -> void:
@@ -577,10 +753,21 @@ func start_launch() -> void:
 	var desc := launch_params(String(p.id), ratio, bool(s.boost))
 	desc["dest"] = String(p.id)
 	desc["boost"] = bool(s.boost)    # chip dẫn đường áp cho cả pha hạ cánh
-	desc["fuel"] = fuel_cost()
+	desc["fuel"] = int((s.fuel as Dictionary).paid)    # tiền đã trả lúc nạp (NP-R1), ghi lại cho thẻ kết quả
 	desc["full"] = ratio >= GameData.FULL_RATIO
 	desc["item"] = _roll_item(p, _roll_rarity())
-	s.coins = int(s.coins) - int(desc.fuel)
+	# NP-R8: phóng trong gió vượt giới hạn của tàu thì vùng xanh hẹp lại và trôi nhanh hơn.
+	var over := wind_over()
+	desc["wind"] = wind_now()
+	desc["over"] = over
+	# NP mục 8: sáu pha bay cần đủ thời gian để người chơi kịp đổi ga ở từng pha.
+	desc.duration = float(desc.duration) * GameData.FLIGHT_STRETCH
+	if over > 0.0:
+		desc.hw = maxf(GameData.WIND_ZONE_MIN, float(desc.hw) * (1.0 - GameData.WIND_ZONE_CUT * over))
+		desc.zspeed = float(desc.zspeed) * (1.0 + GameData.WIND_DRIFT * over)
+	s.erase("fuel")                  # NP-R4: bấm phóng là dùng hết nhiên liệu
+	desc["auto"] = bool(s.get("auto", false))    # NP-R23: lái tự động đã thuê thì dùng cho lần phóng này
+	s.auto = false
 	s.boost = false
 	launching = true
 	changed.emit()
@@ -777,6 +964,27 @@ func mission_drain(dist: float) -> bool:
 		return false
 	mission.battery = maxf(0.0, float(mission.battery) - dist)
 	return float(mission.battery) > 0.0
+
+
+## Kiểm thử đặt false để Trạm quỹ đạo vẫn chạy màn bề mặt (hạ cánh, xe robot) như các điểm đến khác.
+var dock_in_orbit := true
+
+
+## NP-R24: điểm đến là một trạm trên quỹ đạo thì tàu không đáp: hàng được thả ra không trung và trôi tới trạm.
+func docks(dest: String) -> bool:
+	return dock_in_orbit and String(GameData.planet(dest).surface.kind) == "dock"
+
+
+## NP-R27: trạm vừa bắt được kiện của đơn `id` (tàu thả từ quỹ đạo). Trả về false nếu đơn không ở trên tàu hoặc đã giao rồi.
+func mission_orbit_deliver(id: int) -> bool:
+	if mission.is_empty() or (mission.done as Array).has(id):
+		return false
+	var o := order(id)
+	if o.is_empty() or String(o.at) != "ship":
+		return false
+	(mission.done as Array).append(id)
+	changed.emit()
+	return true
 
 
 ## Mọi kiện đã tới nơi.
@@ -1191,9 +1399,20 @@ func next_step() -> Dictionary:
 		step.icon = "box"
 		step.station = "sell"
 	elif ship > 0:
-		step.text = "Tàu đã có %d kiện: ra Bệ phóng" % ship
-		step.icon = "rocket"
-		step.station = "pad"
+		# Phiếu phóng (NP mục 4): hàng đã lên tàu thì tới nhiên liệu, rồi tới thời tiết.
+		if fuel_state() == "none":
+			step.text = "Nạp nhiên liệu cho tàu ở Kho nhiên liệu"
+			step.icon = "fuel"
+			step.station = "fuel"
+		elif fuel_state() == "ready" and wind_band() == 2:
+			var out := wind_outlook()
+			step.text = "Bão bụi: chờ gió lặng" + ("" if float(out.days) < 0.0 else " (khoảng %s)" % GameData.fmt_days(float(out.days)))
+			step.icon = "wind"
+			step.station = "wx"
+		else:
+			step.text = "Tàu đã có %d kiện: ra Bệ phóng" % ship
+			step.icon = "rocket"
+			step.station = "pad"
 	elif int(s.get("load", 0)) > 0:
 		step.text = "Chở %d tải phế liệu ra Trạm ép" % int(s.load)
 		step.icon = "cube"

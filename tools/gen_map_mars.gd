@@ -1,10 +1,17 @@
 extends SceneTree
 ## Dựng gói bản đồ đất đỏ res://maps/red_base/ (map.json + map.bin) cho bộ hình "Bệ Phóng · MARS 2060":
 ##   godot --headless --path . -s res://tools/gen_map_mars.gd
-## Cùng khung với bản đồ đô thị cũ (tools/gen_map.gd) để luật chơi và các chỗ đặt công trình không đổi:
 ## 50 × 50 ô, khu đất căn cứ 16 × 16 ô ở giữa (gốc O, O) với ba vùng giải tỏa lồng nhau, đường dịch vụ rộng 1 ô bao quanh.
-## Khác ở phần nhìn: nền là đất và đá đỏ, sân căn cứ lát tấm, không có cây, đèn, nhà phố hay ô tô.
-## Quanh căn cứ đặt các công trình còn lại của bộ hình làm cảnh (actor "building"), trong sân có xe nâng và vài kiện hàng (actor "sprite").
+## Nền là đất và đá đỏ, sân căn cứ lát tấm. Quanh căn cứ là các công trình cũ làm cảnh (actor "building") và bốn khu bãi phế liệu.
+##
+## Sân căn cứ quy hoạch theo cách bố trí của sân bay vũ trụ thật (Kennedy LC-39, Kourou):
+##   - Khu phóng tách riêng ở phía sau: bệ phóng, hai cột thu lôi hai bên bệ (actor "mast"), kho nhiên liệu ở rìa khu phóng.
+##   - Đường vận chuyển (crawlerway) chạy thẳng từ phố chính lên bệ, như đường nối nhà lắp ráp với bệ phóng.
+##   - Phố chính cắt ngang sân, hai đầu nối ra đường dịch vụ. Dãy nhà hỗ trợ đứng một hàng dọc phố, cửa quay ra phố:
+##     Kho hàng (nơi tập kết hàng trước khi lên tàu), Đài chỉ huy đứng cạnh đường vận chuyển để nhìn thẳng lên bệ, rồi Xưởng.
+##   - Trạm thông tin (ăng-ten) ở góc trước, xa bệ phóng nhất. Bãi đỗ xe và bãi kiện hàng xếp thành hàng.
+##   - Ngoài sân: tàu con thoi đỗ ở đầu một đường băng trong Khu đường băng.
+## Mỗi trạm ghi rõ ô cửa (khoá "Door") nằm trên đường, để xe luôn đỗ ở mặt trước công trình.
 ## Chạy lại sẽ ghi đè gói bản đồ (hạt giống cố định nên kết quả luôn như nhau).
 
 const MAP_ID := "red_base"
@@ -37,6 +44,7 @@ func _initialize() -> void:
 	_m.author = "Bệ Phóng"
 	_m.bounds = Rect2i(O - 6, O - 6, BLOCK + 12, BLOCK + 12)
 	_terrain()
+	_roads()
 	_zones()
 	_slots()
 	_scenery()
@@ -89,6 +97,32 @@ func _terrain() -> void:
 			_m.set_cell(Vector2i(x, y), T_PANEL, 0)
 
 
+## Đường trong sân và đường băng (toạ độ tương đối khu căn cứ).
+const AVENUE_Y := 9          # phố chính chạy dọc theo x
+const CRAWLER_X := 6         # đường vận chuyển chạy dọc theo y, từ phố chính lên bệ phóng
+const CRAWLER_TOP := 5       # ô đầu đường vận chuyển (ngay trước bệ)
+const RUNWAY_X := 19         # tim đường băng (dọc theo y); đường băng rộng ba làn
+const RUNWAY_FROM := 8       # ngay sau chỗ tàu con thoi đỗ
+const RUNWAY_TO := 15        # dừng trước đường dịch vụ
+
+func _roads() -> void:
+	# Phố chính: từ đường dịch vụ bên này sang bên kia, cắt qua cả vành đất quanh sân. Hai đầu vào sân có vạch qua đường.
+	for x in range(0, BLOCK):
+		_m.set_cell(Vector2i(O + x, O + AVENUE_Y), T_ROAD_X, 0)
+	_m.set_cell(Vector2i(O, O + AVENUE_Y), T_ZEBRA_X, 0)
+	_m.set_cell(Vector2i(O + BLOCK - 1, O + AVENUE_Y), T_ZEBRA_X, 0)
+	_m.set_cell(Vector2i(O - ROAD, O + AVENUE_Y), T_CROSS, 0)
+	_m.set_cell(Vector2i(O + BLOCK, O + AVENUE_Y), T_CROSS, 0)
+	# Đường vận chuyển lên bệ phóng.
+	for y in range(CRAWLER_TOP, AVENUE_Y):
+		_m.set_cell(Vector2i(O + CRAWLER_X, O + y), T_ROAD_Y, 0)
+	_m.set_cell(Vector2i(O + CRAWLER_X, O + AVENUE_Y), T_CROSS, 0)
+	# Đường băng của tàu con thoi trong Khu đường băng: ba làn mặt đường liền nhau, rộng bằng thân tàu.
+	for y in range(RUNWAY_FROM, RUNWAY_TO + 1):
+		for dx in [-1, 0, 1]:
+			_m.set_cell(Vector2i(O + RUNWAY_X + int(dx), O + y), T_ROAD_Y, 0)
+
+
 func _zones() -> void:
 	for y in range(O + 1, O + BLOCK - 1):
 		for x in range(O + 1, O + BLOCK - 1):
@@ -109,22 +143,31 @@ func _actor(type: String, loc: Vector2, extra: Dictionary = {}) -> Dictionary:
 	return a
 
 
-## Chỗ đặt công trình của trò chơi: giữ đúng bảng của bản đồ đô thị (toạ độ tương đối khu căn cứ).
+## Chỗ đặt công trình của trò chơi (toạ độ tương đối khu căn cứ): khoá, công trình, góc sau, cỡ nền, ô cửa (null = không có cửa).
+## Khu phóng ở hàng sau (bệ phóng giữa, kho nhiên liệu ở rìa); dãy nhà hỗ trợ đứng một hàng, mặt trước thẳng theo phố chính.
+## pad2 và pad3 là chỗ dành sẵn, hiện chưa vẽ. tools/map_test.gd kiểm tra ảnh các công trình đang vẽ không đè lên nhau.
 func _slots() -> void:
 	var table := [
-		["ctrl", "control_tower", Vector2i(5, 5), Vector2i(2, 2)],
-		["pad1", "launch_pad", Vector2i(8, 8), Vector2i(3, 3)],
-		["pad2", "launch_pad", Vector2i(8, 3), Vector2i(3, 3)],
-		["pad3", "launch_pad", Vector2i(3, 8), Vector2i(3, 3)],
-		["shop", "workshop", Vector2i(3, 3), Vector2i(3, 2)],
-		["asm", "hangar", Vector2i(11, 6), Vector2i(3, 3)],
-		["wx", "communications_center", Vector2i(11, 3), Vector2i(2, 2)],
-		["fuel", "fuel_depot", Vector2i(7, 11), Vector2i(3, 2)],
+		["pad1", "launch_pad", Vector2i(5, 2), Vector2i(3, 3), Vector2i(CRAWLER_X, CRAWLER_TOP)],
+		["fuel", "fuel_depot", Vector2i(9, 2), Vector2i(3, 2), Vector2i(11, 4)],
+		["asm", "hangar", Vector2i(2, 6), Vector2i(3, 3), Vector2i(3, AVENUE_Y)],
+		["ctrl", "control_tower", Vector2i(8, 7), Vector2i(2, 2), Vector2i(9, AVENUE_Y)],
+		["shop", "workshop", Vector2i(11, 7), Vector2i(3, 2), Vector2i(12, AVENUE_Y)],
+		["wx", "communications_center", Vector2i(12, 12), Vector2i(2, 2), null],
+		["pad2", "launch_pad", Vector2i(8, 10), Vector2i(3, 3), null],
+		["pad3", "launch_pad", Vector2i(2, 2), Vector2i(3, 3), null],
 	]
 	for s in table:
 		var p: Vector2i = s[2]
 		var sz: Vector2i = s[3]
-		_actor("slot", Vector2(p + Vector2i(O, O)), {"Key": s[0], "Building": s[1], "Size": Vector2(sz), "Owner": "Player"})
+		var extra := {"Key": s[0], "Building": s[1], "Size": Vector2(sz), "Owner": "Player"}
+		if s[4] != null:
+			extra["Door"] = Vector2((s[4] as Vector2i) + Vector2i(O, O))
+		_actor("slot", Vector2(p + Vector2i(O, O)), extra)
+	# Hai cột thu lôi hai bên bệ phóng, cách tâm bệ hai ô theo mỗi chiều (Kourou dựng bốn cột quanh bệ, LC-39B ba cột).
+	# Chỉ đặt ở hai góc nằm ngang hàng với bệ trên màn hình: hai góc còn lại sẽ đứng ngay trước và ngay sau tên lửa.
+	for d in [Vector2i(-2, 2), Vector2i(2, -2)]:
+		_actor("mast", Vector2(Vector2i(O + 6, O + 3) + (d as Vector2i)), {"Size": Vector2(1, 1)})
 
 
 func _scenery() -> void:
@@ -167,13 +210,14 @@ func _scenery() -> void:
 	]
 	for z in zones:
 		_actor("salvage_zone", Vector2(z[2] as Vector2i), {"Key": z[0], "Name": z[1], "Size": Vector2(z[3] as Vector2i), "Level": z[4], "Heaps": z[5]})
-	# Trong sân: xe nâng đỗ và mấy kiện hàng cạnh Kho (ô nguyên, xe không đi vào được; tránh ô cửa của các trạm).
-	_actor("sprite", base + Vector2(12, 10), {"Sprite": "forklift", "Size": Vector2(1, 1), "Scale": 1.2})
-	_actor("sprite", base + Vector2(13, 11), {"Sprite": "crates/freight_container", "Size": Vector2(1, 1), "Scale": 0.44})
-	_actor("sprite", base + Vector2(14, 11), {"Sprite": "crates/standard_crate", "Size": Vector2(1, 1), "Scale": 0.36})
-	_actor("sprite", base + Vector2(2, 12), {"Sprite": "crates/freight_container", "Size": Vector2(1, 1), "Scale": 0.44})
-	_actor("sprite", base + Vector2(2, 13), {"Sprite": "crates/thermal_crate", "Size": Vector2(1, 1), "Scale": 0.36})
-	# Ba xe của phần mở rộng đỗ ở vành đất quanh sân (ô ngoài cùng của khu căn cứ, không vướng cửa trạm nào).
-	_actor("sprite", base + Vector2(15, 12), {"Sprite": "tanker_rover_se", "Size": Vector2(1, 1), "Scale": 1.3})
-	_actor("sprite", base + Vector2(0, 5), {"Sprite": "crew_rover_se", "Size": Vector2(1, 1), "Scale": 1.3})
-	_actor("sprite", base + Vector2(6, 15), {"Sprite": "mining_rover_se", "Size": Vector2(1, 1), "Scale": 1.3})
+	# Trong sân (ô nguyên, xe không đi vào được; tránh ô cửa của các trạm và mặt đường).
+	# Bãi kiện: ba kiện xếp một hàng sát hông Kho hàng, phía đường vận chuyển.
+	_actor("sprite", base + Vector2(5, 6), {"Sprite": "crates/freight_container", "Size": Vector2(1, 1), "Scale": 0.44})
+	_actor("sprite", base + Vector2(5, 7), {"Sprite": "crates/standard_crate", "Size": Vector2(1, 1), "Scale": 0.36})
+	_actor("sprite", base + Vector2(5, 8), {"Sprite": "crates/thermal_crate", "Size": Vector2(1, 1), "Scale": 0.36})
+	# Bãi đỗ xe: một hàng bên kia phố chính, đối diện Kho hàng, cách nhau một ô.
+	_actor("sprite", base + Vector2(2, 11), {"Sprite": "mining_rover_se", "Size": Vector2(1, 1), "Scale": 1.3})
+	_actor("sprite", base + Vector2(4, 11), {"Sprite": "crew_rover_se", "Size": Vector2(1, 1), "Scale": 1.3})
+	_actor("sprite", base + Vector2(6, 11), {"Sprite": "forklift", "Size": Vector2(1, 1), "Scale": 1.2})
+	# Xe bồn đỗ trước kho nhiên liệu.
+	_actor("sprite", base + Vector2(9, 4), {"Sprite": "tanker_rover_se", "Size": Vector2(1, 1), "Scale": 1.3})

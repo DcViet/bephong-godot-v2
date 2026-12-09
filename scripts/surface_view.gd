@@ -13,6 +13,8 @@ signal finished
 const TW := 96.0
 const TH := 48.0
 const TRUCK_SPEED := 5.0           # ô / giây
+const TRUCK_R := 0.3               # nửa bề ngang xe khi lái tay (ô)
+const STICK_DEAD := 0.18           # cần lái đẩy nhẹ hơn mức này thì coi như chưa đẩy
 const DROP_H := 420.0              # độ cao 1 của pha hạ cánh ứng với bấy nhiêu px thế giới
 const MARGIN := 14                 # số ô nền vẽ thêm quanh bản đồ (bề mặt hành tinh không có mép); ô ngoài màn hình không vẽ
 const DUSTY: Array = ["mars", "venus", "mercury"]    # hành tinh có đất màu ấm, hợp với ảnh bụi của bộ hình
@@ -46,6 +48,8 @@ var _truck := Vector2.ZERO
 var _fwd := Vector2(1, 0)
 var _path: Array[Vector2] = []
 var _moving := false
+## Hướng lái tay, toạ độ màn hình, dài 0…1 (main.gd gán mỗi khung, cùng quy ước với WorldView.stick).
+var stick := Vector2.ZERO
 var _near_site := -1
 var _confirm := false
 var _flip := false                  # xe quay sang trái màn hình (lật ngang ảnh)
@@ -318,6 +322,25 @@ func _step_drive(dt: float) -> void:
 	_moving = not _path.is_empty()
 	var remain := TRUCK_SPEED * dt
 	var moved := 0.0
+	if stick.length() > STICK_DEAD and not auto_pilot:
+		# Lái tay: bỏ điểm đến đang chạy tới, đi theo hướng cần lái và trượt dọc theo vật cản. Pin vẫn hao theo quãng đường thật.
+		_path.clear()
+		remain = 0.0
+		var g := Vector2(stick.x / TW + stick.y / TH, stick.y / TH - stick.x / TW).normalized()
+		var step := g * TRUCK_SPEED * minf(stick.length(), 1.0) * minf(dt, 0.1)
+		var strict := _roomy(_truck, true)
+		var before := _truck
+		if _roomy(Vector2(_truck.x + step.x, _truck.y), strict):
+			_truck.x += step.x
+		if _roomy(Vector2(_truck.x, _truck.y + step.y), strict):
+			_truck.y += step.y
+		moved = _truck.distance_to(before)
+		_moving = moved > 1.0e-5
+		_fwd = g
+		if absf(g.x - g.y) > 0.05:
+			_flip = (g.x - g.y) < 0.0
+		if absf(g.x + g.y) > 0.05:
+			_face_up = (g.x + g.y) < 0.0
 	while remain > 0.0 and not _path.is_empty():
 		var d: Vector2 = _path[0] - _truck
 		var dist := d.length()
@@ -360,6 +383,17 @@ func _step_drive(dt: float) -> void:
 		_leave("done")
 	elif not alive:
 		_leave("battery")
+
+
+## Xe đứng được ở điểm lưới `p`: cả bốn góc thân xe nằm trong ô đi được (`strict`), hoặc chỉ cần tâm xe.
+func _roomy(p: Vector2, strict: bool) -> bool:
+	if not strict:
+		return _map.is_free(Vector2i(floori(p.x), floori(p.y)))
+	for d in [Vector2(-TRUCK_R, -TRUCK_R), Vector2(TRUCK_R, -TRUCK_R), Vector2(-TRUCK_R, TRUCK_R), Vector2(TRUCK_R, TRUCK_R)]:
+		var q: Vector2 = p + (d as Vector2)
+		if not _map.is_free(Vector2i(floori(q.x), floori(q.y))):
+			return false
+	return true
 
 
 ## Tự lái: đang chở kiện thì tới điểm giao gần nhất có kiện trên xe; xe trống mà tàu còn kiện thì quay về tàu.

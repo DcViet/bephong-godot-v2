@@ -67,7 +67,32 @@ func _run() -> void:
 		if absf((r.x - l.x) - want) > 1.0 or ((l + r) * 0.5).distance_to(Art.building_anchor(String(id))) > 1.0 or Art.building_footprint(String(id)) != d.footprint:
 			plates_ok = false
 			print("       ! ", id, ": tấm nền trong ảnh không khớp nền ", d.footprint)
-	_check(plates_ok, "tấm nền trong %d ảnh công trình khớp cỡ nền và mốc đặt trong danh mục" % bmeta.size())
+	_check(plates_ok, "mốc nền của %d công trình trong sprite_meta khớp cỡ nền và mốc đặt trong danh mục" % bmeta.size())
+	# Tấm nền đất đỏ đã được gỡ khỏi ảnh (tools/import_art.gd): sát ba góc trái, phải, trước của nền không còn điểm ảnh đặc,
+	# còn thân công trình thì vẫn đủ (phần đặc chiếm ít nhất 8% khung ảnh).
+	var stripped := true
+	for id in bmeta:
+		var bimg := Art.tex(String(id)).get_image()
+		if bimg.is_compressed():
+			bimg.decompress()
+		var bc: Dictionary = bmeta[id].plate_top_corners_px
+		var mid := (Art._vec(bc.left) + Art._vec(bc.right)) * 0.5
+		for corner in [bc.left, bc.right, bc.front]:
+			var q := Art._vec(corner).lerp(mid, 0.08)
+			if bimg.get_pixel(int(q.x), int(q.y)).a > 0.05:
+				stripped = false
+				print("       ! ", id, ": còn tấm nền ở ", q)
+		var body := 0
+		var total := 0
+		for by in range(0, bimg.get_height(), 6):
+			for bx in range(0, bimg.get_width(), 6):
+				total += 1
+				if bimg.get_pixel(bx, by).a > 0.9:
+					body += 1
+		if float(body) / float(total) < 0.08:
+			stripped = false
+			print("       ! ", id, ": thân công trình bị gỡ mất (còn %d%%)" % roundi(100.0 * float(body) / float(total)))
+	_check(stripped, "ảnh %d công trình không còn tấm nền dưới chân, thân công trình còn nguyên" % bmeta.size())
 
 	print("Bệ phóng và tàu")
 	var pad := Art.tex("launch_pad_empty")
@@ -172,13 +197,13 @@ func _run() -> void:
 				print("       ! điểm giao thiếu ảnh hoặc sai mốc: ", key)
 	_check(sites_ok and site_count == 24, "cả %d điểm giao của sáu điểm đến có ảnh riêng (nửa cỡ, mốc đặt nằm trong ảnh)" % site_count)
 	_check(is_equal_approx(Art.site_scale("control_tower", 192.0), 1.0) and is_equal_approx(Art.site_scale("research_lab", 144.0), 0.5), "tỉ lệ vẽ điểm giao tính theo cỡ nền: nền to thì thu nhỏ hơn để tấm nền rộng như nhau")
-	# Tấm nền đã đổi sang màu thép: điểm ngay dưới mốc đặt một chút (mặt nền phía trước) không còn ngả đỏ.
+	# Ảnh điểm giao lấy từ ảnh đã gỡ tấm nền: điểm ngay dưới mốc đặt một chút (trước kia là mặt nền) nay trong suốt hoặc chỉ là bóng mờ.
 	var img := Art.site_tex("control_tower").get_image()
 	if img.is_compressed():
 		img.decompress()
 	var a := Art.site_anchor("control_tower")
 	var c := img.get_pixel(int(a.x) - 60, int(a.y) + 4)
-	_check(c.a > 0.9 and absf(c.r - c.b) < 0.08, "tấm nền của điểm giao màu thép, không còn màu đất đỏ (%s)" % c.to_html(false))
+	_check(c.a < 0.6, "ảnh điểm giao cũng không còn tấm nền (alpha %.2f)" % c.a)
 
 	print("Phần mở rộng: xe và chuyển động")
 	var veh_ok := true

@@ -32,7 +32,7 @@ const RARITY: Array = [
 ##     thin (khí quyển mỏng, có gió giật), thick (khí quyển dày, rơi chậm). ground: hai màu nền xen kẽ. rock: màu vật cản.
 ##     rocks: tỉ lệ ô có vật cản. sites: tên các điểm giao. site_art: công trình của bộ hình dùng làm ảnh cho từng điểm giao (cùng thứ tự).
 const PLANETS: Array = [
-	{"id": "leo", "name": "Trạm quỹ đạo", "sub": "400 km · quỹ đạo thấp", "level": 1, "energy": 1, "cycle": 0, "open": 0, "flight": 1, "landing": 1, "env": 1,
+	{"id": "leo", "name": "Trạm quỹ đạo", "sub": "ISS · 400 km · quỹ đạo thấp", "level": 1, "energy": 1, "cycle": 0, "open": 0, "flight": 1, "landing": 1, "env": 1,
 		"surface": {"kind": "dock", "ground": ["#93a0ae", "#8794a3"], "rock": "#e0a03c", "rocks": 0.06,
 			"sites": ["Mô-đun nhà ở", "Phòng thí nghiệm", "Kho trạm", "Vườn thủy canh"],
 			"site_art": ["control_tower", "research_lab", "cargo_hub", "greenhouse"]},
@@ -113,12 +113,26 @@ const ITEM_RENAMED: Dictionary = {
 }
 
 ## Tàu (TVT mục 5). slots: sức chở cơ sở (ô, ở bậc năng lượng 1). service: số ngày bảo dưỡng (dùng từ giai đoạn 2). price: giá mua (xu).
+## wind: giới hạn gió lúc phóng, tính bằng % (NP-R7).
 const SHIPS: Array = [
-	{"id": "se", "name": "Chim Sẻ", "slots": 6, "service": 1, "price": 0},
-	{"id": "cat", "name": "Chim Cắt", "slots": 12, "service": 2, "price": 1500},
-	{"id": "ung", "name": "Thần Ưng", "slots": 24, "service": 3, "price": 6000},
-	{"id": "bang", "name": "Đại Bàng", "slots": 48, "service": 3, "price": 20000},
+	{"id": "se", "name": "Chim Sẻ", "slots": 6, "service": 1, "price": 0, "wind": 45},
+	{"id": "cat", "name": "Chim Cắt", "slots": 12, "service": 2, "price": 1500, "wind": 55},
+	{"id": "ung", "name": "Thần Ưng", "slots": 24, "service": 3, "price": 6000, "wind": 65},
+	{"id": "bang", "name": "Đại Bàng", "slots": 48, "service": 3, "price": 20000, "wind": 75},
 ]
+
+## Ngày phóng (docs/specs/ngay-phong.md, NP).
+const FUEL_SECONDS: float = 5.0       # NP-R2: số giây thực để nạp xong nhiên liệu
+const WIND_CALM_DAYS: int = 3         # NP-R6: bấy nhiêu ngày đầu của ván luôn lặng gió
+const WIND_CALM: float = 12.0         # NP-R6: sức gió (%) của những ngày đầu đó
+const WIND_RISK_SPAN: float = 30.0    # NP-R8: bề rộng vùng "phóng liều" phía trên giới hạn gió của tàu (%)
+const WIND_ZONE_CUT: float = 0.4      # NP-R8: ở mép trên vùng phóng liều, vùng xanh hẹp đi bấy nhiêu
+const WIND_ZONE_MIN: float = 0.05     # NP-R8: nửa bề rộng vùng xanh không hẹp hơn mức này vì gió
+const WIND_DRIFT: float = 0.6         # NP-R8: ở mép trên vùng phóng liều, vùng xanh trôi nhanh thêm bấy nhiêu
+const WIND_HAZE_FROM: float = 35.0    # NP-R11: gió từ mức này thì cảnh có bụi mờ
+const AUTO_RATE: float = 0.15         # NP-R23: thuê lái tự động = tỉ lệ này × tiền công tối đa của một chuyến đầy trên tuyến
+const AUTO_MIN: int = 15              # NP-R23: giá thuê thấp nhất (xu)
+const FLIGHT_STRETCH: float = 2.4     # NP mục 8: chuyến bay dài gấp bấy nhiêu số giây của TVT mục 8.1, để sáu pha bay kịp chơi
 
 ## Loại hàng (TVT mục 6.1). mult: hệ số tiền công. slots: khoảng số ô [nhỏ nhất, lớn nhất]. days: khoảng hạn giao (ngày).
 ## max_flight: chỉ nhận cho chuyến bay không dài hơn bấy nhiêu ngày (0 = không giới hạn). Loại "Nhạy" thuộc giai đoạn 3 (cần lớp chắn).

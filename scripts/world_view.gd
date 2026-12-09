@@ -18,6 +18,9 @@ const TW := 96.0
 const TH := 48.0
 const COUNT := 2.4                 # giây đếm ngược
 const ROVER_SPEED := 5.5           # ô / giây
+const ROVER_R := 0.3               # nửa bề ngang xe khi lái tay (ô): xe không lấn vào ô có vật cản
+const STICK_DEAD := 0.18           # cần lái đẩy nhẹ hơn mức này thì coi như chưa đẩy
+const PARK_REACH := 1.35           # đỗ xe cách tâm đống phế liệu trong tầm này thì gom luôn
 const DROP_FALL := 1.6             # giây khoang hàng rơi dù
 const ROVER_K := 1.55              # xe vẽ to hơn tỉ lệ công trình một chút cho dễ thấy
 const DROP_K := 1.6                # khoang hồi về cũng vậy
@@ -26,21 +29,44 @@ const DERELICT_TINT := Color(0.52, 0.44, 0.38)    # màu nhân lên ảnh công 
 ## Trạm (công trình có chức năng) → khoá chỗ đặt trong bản đồ.
 ## "press" (Trạm ép, BPL-R14) không phải chỗ đặt trong sân mà là một công trình làm cảnh có khoá "press" ở ngoài bãi;
 ## bản đồ không có công trình đó thì trạm này không tồn tại.
-const STATIONS := {"pad": "pad1", "quest": "ctrl", "shop": "shop", "sell": "asm", "press": "press"}
-const STATION_ICON := {"pad": "rocket", "quest": "flag", "shop": "wrench", "sell": "box", "press": "cube"}
-const STATION_NAME := {"pad": "Bệ phóng", "quest": "Đài chỉ huy", "shop": "Xưởng", "sell": "Kho hàng", "press": "Trạm ép"}
-## Công trình chỉ để làm cảnh.
-const DECOR := ["wx", "fuel"]
+## "fuel" (Kho nhiên liệu) và "wx" (Trạm thông tin) thành trạm từ bản "ngày phóng" (docs/specs/ngay-phong.md, NP): nạp nhiên liệu và xem gió.
+const STATIONS := {"pad": "pad1", "quest": "ctrl", "shop": "shop", "sell": "asm", "press": "press", "fuel": "fuel", "wx": "wx"}
+const STATION_ICON := {"pad": "rocket", "quest": "flag", "shop": "wrench", "sell": "box", "press": "cube", "fuel": "fuel", "wx": "wind"}
+const STATION_NAME := {"pad": "Bệ phóng", "quest": "Đài chỉ huy", "shop": "Xưởng", "sell": "Kho hàng", "press": "Trạm ép",
+	"fuel": "Kho nhiên liệu", "wx": "Trạm thông tin"}
+## Công trình chỉ để làm cảnh (hiện không còn cái nào ở chỗ đặt: cả hai đã thành trạm).
+const DECOR: Array = []
+const HAZE_COLOR := Color(0.86, 0.62, 0.42)       # màu lớp bụi khi gió mạnh (NP-R11)
+
+## Các pha bay, theo trình tự thật của một tên lửa hai tầng lên quỹ đạo (docs/specs/ngay-phong.md mục 8, NP-R12…R16).
+##   to: pha kết thúc ở mức tiến độ này (0…1). z: mức ga mà chuyến bay cần ở pha đó (tâm vùng xanh, 0…1).
+##   t, alt, v: đồng hồ T+ (giây), độ cao (km), tốc độ (km/h) ở cuối pha, để hiện bảng đo xa; lấy theo một chuyến lên quỹ đạo thấp điển hình.
+##   name: tên pha trên bảng. tip: việc người chơi phải làm.
+const PHASES: Array = [
+	{"key": "liftoff", "to": 0.14, "z": 0.86, "t": 45.0, "alt": 5.0, "v": 900.0, "name": "Cất cánh", "tip": "GIỮ: ga tối đa để rời bệ"},
+	{"key": "maxq", "to": 0.30, "z": 0.48, "t": 80.0, "alt": 14.0, "v": 1900.0, "name": "Max-Q", "tip": "NỚI TAY giảm ga: ga cao lúc này hỏng thân vỏ gấp đôi"},
+	{"key": "climb", "to": 0.50, "z": 0.86, "t": 150.0, "alt": 68.0, "v": 8000.0, "name": "Tăng ga lại", "tip": "GIỮ: đã qua Max-Q, đẩy hết ga"},
+	{"key": "meco", "to": 0.58, "z": 0.06, "t": 165.0, "alt": 85.0, "v": 7900.0, "name": "Tắt máy tầng 1 · tách tầng", "tip": "THẢ TAY: tắt động cơ tầng 1 để tách tầng"},
+	{"key": "stage2", "to": 0.86, "z": 0.74, "t": 420.0, "alt": 195.0, "v": 21000.0, "name": "Tầng 2 khai hỏa", "tip": "GIỮ: tầng 2 đẩy tàu lên tốc độ quỹ đạo"},
+	{"key": "seco", "to": 1.0, "z": 0.32, "t": 520.0, "alt": 200.0, "v": 28000.0, "name": "Giảm ga · vào quỹ đạo", "tip": "NỚI TAY: tàu đã nhẹ, giảm ga tới lúc tắt máy"},
+]
+const FAIRING_AT := 0.66           # NP-R15: tiến độ lúc bỏ chụp mũi (đã ra khỏi tầng khí quyển đặc)
+const ZONE_JITTER := 0.1           # vùng xanh dao động quanh mức ga của pha trong khoảng ± này
+const MAXQ_DAMAGE := 2.0           # NP-R13: ở Max-Q, ga cao hơn vùng xanh thì thân vỏ hỏng nhanh gấp bấy nhiêu
 ## Kiểu actor của bản đồ → hàm vẽ. "building" là công trình làm cảnh (ảnh trong danh mục công trình), "sprite" là một ảnh lẻ của bộ hình.
 const ACTOR_DRAW := {"tree": "_draw_prop", "lamp": "_draw_prop", "barrier": "_draw_prop", "car": "_draw_car", "wreck": "_draw_wreck",
-	"shed": "_draw_shed", "cbuilding": "_draw_cbuilding", "building": "_draw_scenery", "sprite": "_draw_sprite_actor"}
-const BLOCKING := ["tree", "lamp", "barrier", "shed", "building", "sprite"]
+	"shed": "_draw_shed", "cbuilding": "_draw_cbuilding", "building": "_draw_scenery", "sprite": "_draw_sprite_actor", "mast": "_draw_mast"}
+const BLOCKING := ["tree", "lamp", "barrier", "shed", "building", "sprite", "mast"]
+const MAST_H := 150.0              # chiều cao cột thu lôi (px thế giới)
+const SAFETY_R := 2.35             # bán kính vành an toàn quanh bệ phóng (ô)
 
 var desc: Dictionary = {}
 var running: bool = false
 var time_scale: float = 1.0
 ## Tự giữ lực đẩy (dùng cho test tự động).
 var auto_pilot: bool = false
+## Hướng lái tay, toạ độ màn hình (x sang phải, y xuống dưới), dài 0…1. main.gd gán mỗi khung từ cần lái ảo hoặc phím mũi tên.
+var stick := Vector2.ZERO
 
 var _t := 0.0
 var _map: GameMap
@@ -64,6 +90,7 @@ var _door_f := 0.0                   # cửa Kho hàng đang mở tới khung h�
 var _flip := false                   # xe quay sang trái màn hình (lật ngang ảnh)
 var _face_up := false                # xe quay về phía sau màn hình (dùng ảnh nhìn từ đuôi xe)
 var _moving := false
+var _stick_on := false               # đang lái tay (cần lái đang được đẩy)
 var _near := ""
 var _drop_age: Dictionary = {}
 var _drop_cool: Dictionary = {}
@@ -92,7 +119,13 @@ var _z := 0.3                        # tâm vùng xanh
 var _zt := 0.5
 var _zt_left := 0.0
 var _hold := false
-var _result := 0                     # 0 đang bay, 1 tới nơi, −1 mất tín hiệu
+var _phase_i := 0                    # chỉ số pha bay hiện tại trong PHASES
+var _phase_key := ""                 # khoá của pha đó
+var _phase_t := 0.0                  # giây đã ở trong pha hiện tại
+var _phases_seen: Array = []         # các pha đã đi qua trong lần phóng này
+var _sep_t := -1.0                   # giây kể từ lúc tách tầng (−1 = chưa tách)
+var _fair_t := -1.0                  # giây kể từ lúc bỏ chụp mũi (−1 = chưa bỏ)
+var _result := 0                    # 0 đang bay, 1 tới nơi, −1 mất tín hiệu
 var _end_t := 0.0
 var _puffs: Array = []
 var _boom: Array = []
@@ -131,6 +164,13 @@ func _ready() -> void:
 	_track = UIKit.flat(Color(1, 1, 1, 0.16), Color(0, 0, 0, 0), 0, 8)
 	_chip = UIKit.flat(UIKit.GLASS_HI, Color(0, 0, 0, 0), 0, 11)
 	_build_grid()
+	# Ván lưu từ trước khi sân đổi bố cục: khoang hàng nằm trong ô nay có công trình thì dời ra ô trống gần nhất.
+	for d in Game.s.drops:
+		var dc := Vector2i(int(d.x), int(d.y))
+		if not _free(dc):
+			var nc := _nearest_free(Vector2(dc) + Vector2(0.5, 0.5))
+			d.x = nc.x
+			d.y = nc.y
 	_sync_heaps()
 	Game.changed.connect(_sync_heaps)
 	var start: Vector2i = _doors.get("pad", _lot.position)
@@ -166,9 +206,11 @@ func _build_grid() -> void:
 		for x in range(floori(g.x), maxi(floori(g.x) + 1, ceili(g.x + sz.x))):
 			for y in range(floori(g.y), maxi(floori(g.y) + 1, ceili(g.y + sz.y))):
 				_solid(Vector2i(x, y))
+	# Cửa trạm: ô bản đồ chỉ định (nằm trên đường, ở mặt trước công trình); không chỉ định thì tự tìm ô trống sát cạnh trước.
 	for st in STATIONS:
 		if _rects.has(STATIONS[st]):
-			_doors[st] = _find_door(_rects[STATIONS[st]])
+			var want := _map.slot_door(String(STATIONS[st]))
+			_doors[st] = want if want.x >= 0 and _free(want) else _find_door(_rects[STATIONS[st]])
 
 
 func _solid(c: Vector2i) -> void:
@@ -497,8 +539,15 @@ func _process(delta: float) -> void:
 
 func _move_rover(dt: float) -> void:
 	var was := _moving
-	_moving = not _path.is_empty()
-	var remain := ROVER_SPEED * Game.rover_speed_mult() * dt
+	if stick.length() > STICK_DEAD:
+		_step_stick(dt)
+	elif _stick_on:
+		_stick_on = false
+		_moving = false
+		_park()
+	else:
+		_moving = not _path.is_empty()
+	var remain := 0.0 if _stick_on else ROVER_SPEED * Game.rover_speed_mult() * dt
 	while remain > 0.0 and not _path.is_empty():
 		var d: Vector2 = _path[0] - _rover
 		var dist := d.length()
@@ -522,7 +571,7 @@ func _move_rover(dt: float) -> void:
 		q.life -= dt * 2.2
 	_dust = _dust.filter(func(q: Dictionary) -> bool: return q.life > 0.0)
 
-	if was and _path.is_empty():
+	if was and _path.is_empty() and not _stick_on:
 		_moving = false
 		if _goal_station != "":
 			var k := _goal_station
@@ -553,6 +602,69 @@ func _move_rover(dt: float) -> void:
 		near_changed.emit(near)
 
 
+## Lái tay: xe đi theo đúng hướng người chơi đẩy cần trên màn hình, trượt dọc theo vật cản thay vì khựng lại.
+## Bắt đầu lái tay thì bỏ điểm đến đang chạy tới và thôi gom phế liệu.
+func _step_stick(dt: float) -> void:
+	if not _stick_on:
+		_stick_on = true
+		_path.clear()
+		_goal_station = ""
+		_goal_drop = -1
+		_goal_heap = -1
+		_stop_gather()
+	# Màn hình → lưới (nghịch đảo của _iso), rồi chuẩn hoá để tốc độ trên lưới bằng tốc độ lúc xe tự chạy.
+	var g := Vector2(stick.x / TW + stick.y / TH, stick.y / TH - stick.x / TW).normalized()
+	var step := g * ROVER_SPEED * Game.rover_speed_mult() * minf(stick.length(), 1.0) * minf(dt, 0.1)
+	# Xe đang lấn vào ô có vật cản (vừa tự chạy chéo qua góc) thì chỉ xét tâm xe, kẻo kẹt cứng.
+	var strict := _roomy(_rover, true)
+	var before := _rover
+	if _roomy(Vector2(_rover.x + step.x, _rover.y), strict):
+		_rover.x += step.x
+	if _roomy(Vector2(_rover.x, _rover.y + step.y), strict):
+		_rover.y += step.y
+	_moving = _rover.distance_squared_to(before) > 1.0e-9
+	if absf(g.x - g.y) > 0.05:
+		_flip = (g.x - g.y) < 0.0
+	if absf(g.x + g.y) > 0.05:
+		_face_up = (g.x + g.y) < 0.0
+
+
+## Xe đứng được ở điểm lưới `p`: cả bốn góc thân xe nằm trong ô đi được (`strict`), hoặc chỉ cần tâm xe.
+func _roomy(p: Vector2, strict: bool) -> bool:
+	if not strict:
+		return _free(Vector2i(floori(p.x), floori(p.y)))
+	for d in [Vector2(-ROVER_R, -ROVER_R), Vector2(ROVER_R, -ROVER_R), Vector2(-ROVER_R, ROVER_R), Vector2(ROVER_R, ROVER_R)]:
+		var q: Vector2 = p + (d as Vector2)
+		if not _free(Vector2i(floori(q.x), floori(q.y))):
+			return false
+	return true
+
+
+## Vừa nhả cần lái: xe đỗ cạnh một đống phế liệu thì gom đống gần nhất gom được, như khi chạm vào đống đó.
+## Cạnh xe chỉ có đống chưa gom được (khu chưa mở, thùng đầy) thì báo lý do.
+func _park() -> void:
+	var best := -1
+	var bd := PARK_REACH
+	var why_near := ""
+	var wd := PARK_REACH
+	for h in Game.s.get("heaps", []):
+		var d := (Vector2(float(h.x) + 0.5, float(h.y) + 0.5) - _rover).length()
+		if d >= PARK_REACH:
+			continue
+		var why := Game.gather_block(int(h.id))
+		if why == "":
+			if d < bd:
+				bd = d
+				best = int(h.id)
+		elif d < wd:
+			wd = d
+			why_near = why
+	if best >= 0:
+		_start_gather(best)
+	elif why_near != "":
+		blocked.emit(why_near)
+
+
 func near_station() -> String:
 	return _near
 
@@ -573,18 +685,48 @@ func begin_launch(d: Dictionary) -> void:
 	_hull = 1.0
 	_m = 0.3
 	_mv = 0.0
-	_z = 0.3
-	_zt = 0.5
+	_z = 0.5
+	_zt = float(PHASES[0].z)
 	_zt_left = 1.2
 	_hold = false
+	_phase_i = 0
+	_phase_key = String(PHASES[0].key)
+	_phase_t = 0.0
+	_phases_seen = [_phase_key]
+	_sep_t = -1.0
+	_fair_t = -1.0
 	_result = 0
 	_end_t = 0.0
 	_puffs.clear()
 	_boom.clear()
 
 
+## Lần phóng này có thuê lái tự động (NP-R23).
+func _hired() -> bool:
+	return bool(desc.get("auto", false))
+
+
 func _rise() -> float:
 	return 1500.0 * pow(_prog, 1.8)
+
+
+## Pha bay ứng với mức tiến độ `p` (0…1).
+func phase_at(p: float) -> Dictionary:
+	for ph in PHASES:
+		if p < float(ph.to):
+			return ph
+	return PHASES[PHASES.size() - 1]
+
+
+## Bảng đo xa ở mức tiến độ `p`: {t: giây kể từ lúc rời bệ, alt: km, v: km/h}, nội suy thẳng giữa các mốc cuối pha.
+func telemetry(p: float) -> Dictionary:
+	var prev := {"to": 0.0, "t": 0.0, "alt": 0.0, "v": 0.0}
+	for ph in PHASES:
+		if p < float(ph.to):
+			var f := (p - float(prev.to)) / (float(ph.to) - float(prev.to))
+			return {"t": lerpf(float(prev.t), float(ph.t), f), "alt": lerpf(float(prev.alt), float(ph.alt), f), "v": lerpf(float(prev.v), float(ph.v), f)}
+		prev = ph
+	return {"t": float(prev.t), "alt": float(prev.alt), "v": float(prev.v)}
 
 
 func _step(dt: float) -> void:
@@ -606,22 +748,49 @@ func _step(dt: float) -> void:
 	_stage = "fly"
 	var hw: float = desc.hw
 	var hold := _hold or (auto_pilot and _m < _z)
+	if _hired():
+		# NP-R23: máy tính bay đoán trước đà của tay ga nên bám vùng xanh êm hơn; tay người chơi không còn tác dụng.
+		hold = _m + _mv * 0.22 < _z
 	_mv += (3.2 if hold else -3.2) * dt
 	_mv -= _mv * 2.2 * dt
 	_m += _mv * dt
 	if _m <= 0.0 or _m >= 1.0:
 		_m = clampf(_m, 0.0, 1.0)
 		_mv = 0.0
+	# NP-R12: vùng xanh không trôi ngẫu nhiên nữa mà bám mức ga của pha bay, chỉ dao động quanh đó (gió mạnh thì dao động rộng hơn).
+	# Pha chỉ đi tới: tiến độ có tụt lại (lệch vùng xanh) thì tàu cũng không quay về pha trước, tầng đã tách không ghép lại.
+	var ph: Dictionary = PHASES[_phase_i]
+	if _prog >= float(ph.to) and _phase_i < PHASES.size() - 1:
+		_phase_i += 1
+		ph = PHASES[_phase_i]
+	_phase_t += dt
 	_zt_left -= dt
+	if String(ph.key) != _phase_key:
+		_phase_key = String(ph.key)
+		_phase_t = 0.0
+		_phases_seen.append(_phase_key)
+		_zt_left = 0.0
+		if _phase_key == "stage2":
+			_sep_t = 0.0
 	if _zt_left <= 0.0:
-		_zt = _rng.randf_range(hw, 1.0 - hw)
+		var jit := ZONE_JITTER * (1.0 + float(desc.get("over", 0.0)))
+		_zt = clampf(float(ph.z) + _rng.randf_range(-jit, jit), hw, 1.0 - hw)
 		_zt_left = _rng.randf_range(0.7, 1.7)
-	_z = move_toward(_z, _zt, float(desc.zspeed) * dt)
+	# Vừa sang pha thì vùng xanh chuyển nhanh tới mức ga mới (như lệnh đổi ga của máy tính bay), sau đó trôi chậm.
+	_z = move_toward(_z, _zt, float(desc.zspeed) * (3.0 if _phase_t < 0.8 else 1.0) * dt)
+	if _sep_t >= 0.0:
+		_sep_t += dt
+	if _fair_t < 0.0 and _prog >= FAIRING_AT:
+		_fair_t = 0.0
+	elif _fair_t >= 0.0:
+		_fair_t += dt
 	if absf(_m - _z) <= hw:
 		_prog += dt / float(desc.duration)
 		_hull = minf(1.0, _hull + 0.06 * dt)
 	else:
-		_hull -= dt / float(desc.hull)
+		# NP-R13: ở Max-Q mà ga cao hơn vùng xanh thì thân vỏ chịu tải khí động, hỏng nhanh gấp đôi.
+		var harm := MAXQ_DAMAGE if _phase_key == "maxq" and _m > _z else 1.0
+		_hull -= harm * dt / float(desc.hull)
 		_prog = maxf(0.0, _prog - 0.2 * dt / float(desc.duration))
 	if _prog >= 1.0:
 		_prog = 1.0
@@ -699,7 +868,9 @@ func _draw() -> void:
 
 	_xf()
 	_draw_terrain()
+	_draw_safety_ring()
 	_draw_ground_marks()
+	_draw_fuel_hose()
 
 	_items.clear()
 	_hits.clear()
@@ -711,8 +882,9 @@ func _draw() -> void:
 	if not running:
 		_draw_drone()
 
+	_screen_space()
+	_draw_haze()
 	if not running:
-		_screen_space()
 		_draw_markers()
 		for q in _floats:
 			var fg: Vector2 = q.g
@@ -731,6 +903,8 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(sky.r, sky.g, sky.b, minf(0.96, _dark * 1.05)))
 		for st in _stars:
 			draw_circle(Vector2(st.x * size.x, st.y * size.y), st.r, Color(0.92, 0.95, 1.0, clampf(_dark, 0.0, 1.0) * (0.65 + 0.35 * sin(_t * 1.4 + st.ph))))
+		if running:
+			_draw_space()
 
 	if running:
 		_draw_flight()
@@ -775,7 +949,7 @@ func _draw_terrain() -> void:
 			var y := s - x
 			var c := Vector2i(x, y)
 			var t := _map.template_at(c)
-			if _map.zone_at(c) != GameMap.NO_ZONE and _lot.has_point(c):
+			if _map.zone_at(c) != GameMap.NO_ZONE and _lot.has_point(c) and _map.terrain_at(c) != "Road":
 				t = ts.cleared[(x * 7 + y * 13) % ts.cleared.size()]
 			elif t == rocky and plain >= 0:
 				# Khu bãi đã dọn sạch (BPL-R19): ô đá vẽ thành ô đất trơn.
@@ -803,6 +977,69 @@ func _draw_terrain() -> void:
 		var an_x := ts.prop_anchor("wall_x", 0)
 		for x in range(_lot.position.x, _lot.end.x):
 			draw_texture_rect(tex_x, Rect2(_iso(float(x + 1), float(_lot.position.y)) - an_x * kw, tex_x.get_size() * kw), false)
+
+
+## Vành an toàn sơn trên mặt sân quanh bệ phóng: vòng nét đứt màu vàng, như vùng cấm quanh bệ ở sân bay vũ trụ thật.
+func _draw_safety_ring() -> void:
+	var c: Vector2 = (_rects[STATIONS.pad] as Rect2).get_center()
+	var n := 72
+	for i in range(0, n, 2):
+		var pts := PackedVector2Array()
+		for j in 3:
+			var a := TAU * (float(i) + float(j) * 0.5) / float(n)
+			pts.append(_iso(c.x + cos(a) * SAFETY_R, c.y + sin(a) * SAFETY_R))
+		draw_polyline(pts, Color(1.0, 0.82, 0.25, 0.8), 3.0, true)
+
+
+## NP-R2: ống dẫn nhiên liệu nằm trên sân, từ xe bồn (hoặc mặt trước Kho nhiên liệu) tới mép bệ phóng, khi tàu đang nạp hoặc đã nạp.
+## Đang nạp thì có các đốm sáng chạy dọc ống về phía bệ.
+func _draw_fuel_hose() -> void:
+	var state := Game.fuel_state()
+	if running or state == "none" or not _rects.has("fuel"):
+		return
+	var pad: Rect2 = _rects[STATIONS.pad]
+	var depot: Rect2 = _rects["fuel"]
+	var from := Vector2(depot.get_center().x, depot.end.y + 0.5)
+	for a in _map.actors_of("sprite"):
+		if String(a.get("Sprite", "")).begins_with("tanker"):
+			from = (a.Location as Vector2) + Vector2(0.5, 0.5)
+	# Ống đi ngang hàng xe bồn rồi rẽ vào chân bệ; đầu ống nằm dưới ảnh bệ (vẽ sau) nên trông như cắm vào đế bệ.
+	var side := pad.end.x if from.x >= pad.get_center().x else pad.position.x
+	var out := 0.55 if from.x >= pad.get_center().x else -0.55
+	var gpts: Array = [from + Vector2(-signf(out) * 0.45, 0.0), Vector2(side + out, from.y), pad.get_center() + Vector2(signf(out) * 0.8, 0.15)]
+	var pts := PackedVector2Array()
+	for g in gpts:
+		pts.append(_iso((g as Vector2).x, (g as Vector2).y, 2.0))
+	draw_polyline(pts, Color(0.1, 0.12, 0.16, 0.9), 7.0, true)
+	draw_polyline(pts, Color.html("#3fa9f5") if state == "ready" else Color.html("#7f8b99"), 3.5, true)
+	for p in pts:
+		draw_circle(p, 4.5, Color(0.1, 0.12, 0.16, 0.9))
+	if state == "pumping":
+		var total := 0.0
+		for i in range(1, pts.size()):
+			total += pts[i - 1].distance_to(pts[i])
+		for k in 4:
+			var along := fposmod(_t * 0.9 + float(k) * 0.25, 1.0) * total
+			for i in range(1, pts.size()):
+				var seg := pts[i - 1].distance_to(pts[i])
+				if along <= seg:
+					draw_circle(pts[i - 1].lerp(pts[i], along / maxf(seg, 0.001)), 3.2, Color.html("#bfe6ff"))
+					break
+				along -= seg
+
+
+## NP-R11: gió mạnh thì cảnh phủ một lớp bụi mờ, có các vệt gió bay ngang; đậm dần theo sức gió.
+func _draw_haze() -> void:
+	var k := smoothstep(GameData.WIND_HAZE_FROM, 95.0, Game.wind_now()) * (1.0 - clampf(_dark, 0.0, 1.0))
+	if k <= 0.01:
+		return
+	draw_rect(Rect2(Vector2.ZERO, size), Color(HAZE_COLOR.r, HAZE_COLOR.g, HAZE_COLOR.b, 0.36 * k))
+	for st in _stars.slice(0, 34):
+		var speed := 260.0 + 340.0 * float(st.y)
+		var x := fposmod(float(st.x) * (size.x + 240.0) + _t * speed * (0.5 + k), size.x + 240.0) - 120.0
+		var y := fposmod(float(st.ph) / 6.0 + float(st.x) * 0.37, 1.0) * size.y
+		var w := 50.0 + 90.0 * float(st.x)
+		draw_line(Vector2(x, y), Vector2(x + w, y + w * 0.12), Color(1.0, 0.9, 0.78, 0.34 * k), 2.0, true)
 
 
 ## Dấu trên mặt đất: vòng sáng ở cửa các trạm, vòng nhấp nháy quanh khoang hàng, điểm xe đang tới.
@@ -971,6 +1208,27 @@ func _draw_prop(a: Dictionary) -> void:
 	var k := ts.prop_scale(type) * float(a.get("Scale", 1.0)) * _tile_k().x
 	var g: Vector2 = a.Location
 	draw_texture_rect(tex, Rect2(_iso(g.x, g.y) - ts.prop_anchor(type, variant) * k, tex.get_size() * k), false)
+
+
+## Cột thu lôi quanh bệ phóng: cột thép mảnh thuôn dần, đế bê tông, đèn đỏ nhấp nháy trên đỉnh.
+func _draw_mast(a: Dictionary) -> void:
+	var g: Vector2 = a.Location
+	var foot := _iso(g.x + 0.5, g.y + 0.5)
+	var top := foot + Vector2(0, -MAST_H)
+	_ell(foot + Vector2(0, 2), 13.0, 6.0, Color(0, 0, 0, 0.22))
+	_box_flat(g.x + 0.36, g.y + 0.36, 0.28, 0.28, 7.0, Color.html("#d9d6cf"), Color.html("#a9a8a4"), Color.html("#8f8f8c"))
+	var base := foot + Vector2(0, -7.0)
+	draw_colored_polygon(PackedVector2Array([base + Vector2(-3.5, 0), base + Vector2(0, 0), top + Vector2(0, 0), top + Vector2(-1.2, 0)]), Color.html("#c9ced3"))
+	draw_colored_polygon(PackedVector2Array([base + Vector2(0, 0), base + Vector2(3.5, 0), top + Vector2(1.2, 0), top + Vector2(0, 0)]), Color.html("#8d959c"))
+	# Vài đai ngang cho cột có nhịp, kim thu lôi trên đỉnh.
+	for i in range(1, 5):
+		var p := base.lerp(top, float(i) / 5.0)
+		var half := lerpf(3.5, 1.2, float(i) / 5.0) + 1.0
+		draw_line(p + Vector2(-half, 0), p + Vector2(half, 0), Color.html("#6f777e"), 1.5)
+	draw_line(top, top + Vector2(0, -16.0), Color.html("#6f777e"), 1.5)
+	var blink := 0.35 + 0.65 * maxf(0.0, sin(_t * 3.2 + g.x * 1.7 + g.y))
+	draw_circle(top, 5.0, Color(1.0, 0.25, 0.2, 0.25 * blink))
+	draw_circle(top, 2.4, Color(1.0, 0.3, 0.25, 0.5 + 0.5 * blink))
 
 
 ## Công trình làm cảnh của bản đồ: ảnh và mốc đặt lấy từ danh mục công trình, như các trạm.
@@ -1178,6 +1436,113 @@ func _draw_rocket_at(pos: Vector2, sc: float, flame: float, ang: float) -> void:
 	_xf()
 
 
+## NP-R14, R15: tầng 1 đã tách rơi lại phía sau và hai nửa chụp mũi văng ra hai bên, mỗi thứ hiện vài giây sau sự kiện của nó.
+func _draw_stage_debris(pos: Vector2, sc: float, tilt: float) -> void:
+	if _sep_t >= 0.0 and _sep_t < 2.6:
+		var t := _sep_t
+		# Lùi về phía đuôi tàu (ngược hướng mũi) rồi rơi xuống, xoay chậm.
+		var back := Vector2(-sin(tilt), cos(tilt))
+		_xf(pos + back * (30.0 + 70.0 * t) * sc + Vector2(0.0, 55.0 * t * t), tilt + t * 0.9, Vector2(sc, sc))
+		var a := clampf(1.0 - t / 2.6, 0.0, 1.0)
+		draw_rect(Rect2(-9.0, -34.0, 18.0, 68.0), Color(0.86, 0.88, 0.9, a))
+		draw_rect(Rect2(-9.0, -34.0, 18.0, 9.0), Color(0.25, 0.28, 0.33, a))
+		draw_rect(Rect2(-9.0, 26.0, 18.0, 8.0), Color(0.25, 0.28, 0.33, a))
+	if _fair_t >= 0.0 and _fair_t < 1.8:
+		var t := _fair_t
+		var nose := pos + Vector2(sin(tilt), -cos(tilt)) * 150.0 * sc
+		var a := clampf(1.0 - t / 1.8, 0.0, 1.0)
+		for side in [-1.0, 1.0]:
+			var out := Vector2(cos(tilt), sin(tilt)) * float(side)
+			_xf(nose + out * (10.0 + 80.0 * t) * sc + Vector2(0.0, 40.0 * t * t), tilt + float(side) * t * 2.2, Vector2(sc, sc))
+			draw_colored_polygon(PackedVector2Array([Vector2(0, -22), Vector2(float(side) * 9.0, -6), Vector2(float(side) * 9.0, 20), Vector2(0, 20)]), Color(0.93, 0.94, 0.95, a))
+	_xf()
+
+
+## NP-R17: cảnh không gian khi tàu đã lên cao (toạ độ màn hình, vẽ sau lớp trời tối và sao, trước tên lửa):
+## Mặt Trời, Mặt Trăng, và đường cong Trái Đất nhô dần lên từ đáy màn hình, mặt đất trôi lùi về sau theo quãng tàu đã bay.
+func _draw_space() -> void:
+	var k := clampf(_dark, 0.0, 1.0)
+	# Mặt Trời: quầng sáng nhiều lớp và các tia, góc trái trên.
+	# Màn rộng: bên trái bảng tiến độ. Màn hẹp (bảng chiếm hết bề ngang): nhỏ hơn, nằm giữa bảng và bản đồ quỹ đạo.
+	var wide := size.x >= 700.0
+	var ss := 1.0 if wide else 0.55
+	var sun := Vector2(size.x * 0.14, 84.0) if wide else Vector2(40.0, 160.0)
+	for i in 5:
+		draw_circle(sun, (26.0 + float(i) * 16.0) * ss, Color(1.0, 0.9, 0.6, 0.09 * k))
+	for i in 8:
+		var a := TAU * float(i) / 8.0 + _t * 0.05
+		draw_line(sun + Vector2(cos(a), sin(a)) * 30.0 * ss, sun + Vector2(cos(a), sin(a)) * (58.0 + 6.0 * sin(_t * 2.0 + float(i))) * ss, Color(1.0, 0.93, 0.7, 0.35 * k), 2.0, true)
+	draw_circle(sun, 24.0 * ss, Color(1.0, 0.97, 0.85, k))
+	# Mặt Trăng: ảnh của bộ hình; chuyến đi Mặt Trăng thì to hơn.
+	var moon_tex := Art.planet("moon")
+	var to_moon := not desc.is_empty() and String(desc.dest) == "moon"
+	var mr := 34.0 if to_moon else 20.0
+	var moon := Vector2(size.x * 0.8, 156.0 + mr)
+	if moon_tex != null:
+		draw_texture_rect(moon_tex, Rect2(moon - Vector2(mr, mr), Vector2(mr, mr) * 2.0), false, Color(1, 1, 1, k))
+	else:
+		draw_circle(moon, mr, Color(0.85, 0.86, 0.9, k))
+	# Trái Đất: nhô lên từ đáy khi tiến độ qua 30%, cao nhất khoảng 30% màn hình lúc vào quỹ đạo.
+	var e := smoothstep(0.3, 1.0, _prog) * k
+	if e <= 0.005:
+		return
+	var rad := maxf(size.x, size.y) * 1.3
+	var c := Vector2(size.x * 0.5, size.y + rad - e * size.y * 0.3)
+	for i in 4:
+		draw_circle(c, rad + 22.0 - float(i) * 6.0, Color(0.45, 0.72, 1.0, 0.07 * k))
+	draw_circle(c, rad, Color(0.09, 0.3, 0.62, k))
+	# Lục địa và mây trôi lùi: tàu càng bay xa thì mặt đất bên dưới càng trượt về sau.
+	var span := size.x + 400.0
+	for i in 14:
+		var st: Dictionary = _stars[i]
+		var x := fposmod(float(st.x) * span - _prog * 900.0 - _t * 6.0, span) - 200.0
+		var dx := x - c.x
+		var limb := c.y - sqrt(maxf(0.0, rad * rad - dx * dx))
+		var depth := 26.0 + float(st.y) * 150.0
+		var w := 60.0 + float(st.ph) * 22.0
+		var land := i % 3 != 0
+		var col := Color(0.24, 0.52, 0.3, 0.85 * k) if land else Color(1, 1, 1, 0.55 * k)
+		draw_colored_polygon(Icons._ellipse(Vector2(x, limb + depth), w, w * (0.16 + 0.1 * float(st.y)), 18), col)
+	draw_arc(c, rad, PI * 1.2, PI * 1.8, 64, Color(0.7, 0.88, 1.0, 0.8 * k), 2.5, true)
+
+
+## NP-R18: bản đồ quỹ đạo ở mép trái: Trái Đất, quỹ đạo đích (nét đứt), đường bay (đoạn đã bay sáng, đoạn sắp bay mờ) và chấm tàu.
+func _draw_orbit_map() -> void:
+	var box := Rect2(14.0, clampf(size.y * 0.5 - 60.0, 200.0, maxf(190.0, size.y - 330.0)), 128.0, 150.0)
+	draw_style_box(_glass, box)
+	var c := box.position + Vector2(64.0, 84.0)
+	var re := 30.0
+	var ro := 46.0
+	draw_string(_font, Vector2(box.position.x, box.position.y + 20.0), "QUỸ ĐẠO", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 12, Color.WHITE)
+	draw_circle(c, re + 3.0, Color(0.45, 0.72, 1.0, 0.25))
+	draw_circle(c, re, Color.html("#1c5fb8"))
+	draw_colored_polygon(Icons._ellipse(c + Vector2(-8.0, -6.0), 12.0, 8.0, 12), Color(0.24, 0.52, 0.3, 0.9))
+	draw_colored_polygon(Icons._ellipse(c + Vector2(10.0, 10.0), 9.0, 6.0, 12), Color(0.24, 0.52, 0.3, 0.9))
+	for i in range(0, 36, 2):
+		draw_arc(c, ro, TAU * float(i) / 36.0, TAU * float(i + 1) / 36.0, 4, Color(1, 1, 1, 0.45), 1.5, true)
+	# Đường bay: rời mặt đất gần như thẳng đứng rồi ngả dần cho tới khi tiếp tuyến với quỹ đạo.
+	var a0 := -PI * 0.8
+	var flown := PackedVector2Array()
+	var ahead := PackedVector2Array()
+	var ship := c
+	for i in 41:
+		var p := float(i) / 40.0
+		var pt := c + Vector2.from_angle(a0 + p * 1.7) * lerpf(re, ro, pow(smoothstep(0.0, 1.0, p), 0.7))
+		if p <= _prog:
+			flown.append(pt)
+			ship = pt
+		if p >= _prog - 0.03:
+			ahead.append(pt)
+	if ahead.size() >= 2:
+		draw_polyline(ahead, Color(1, 1, 1, 0.3), 1.5, true)
+	if flown.size() >= 2:
+		draw_polyline(flown, Color.html("#ffb45a"), 2.5, true)
+	draw_circle(ship, 4.5, Color.WHITE)
+	draw_circle(ship, 2.5, UIKit.IGNITE)
+	var tm := telemetry(_prog)
+	draw_string(_font, Vector2(box.position.x, box.end.y - 8.0), "%d / 200 km" % roundi(float(tm.alt)), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 11, Color.html("#cfe9ff"))
+
+
 func _draw_flight() -> void:
 	var base := _rocket_base()
 	var p := _prog
@@ -1206,9 +1571,16 @@ func _draw_flight() -> void:
 		var flame := 0.0
 		if _stage == "count":
 			flame = 0.5 if _le > 1.7 else 0.0
+		elif _phase_key == "meco":
+			# Tắt máy tầng 1: lửa tắt dần theo tay ga, tàu trôi theo đà.
+			flame = maxf(0.0, _m - 0.2) * 1.2
 		else:
-			flame = 0.55 + 0.6 * _m
-		_draw_rocket_at(pos + shake, 1.0 - 0.45 * smoothstep(0.4, 1.0, p), flame, 0.35 * p * p + off * 0.08 * sin(_t * 40.0))
+			flame = 0.3 + 0.85 * _m
+		# NP-R16: tàu ngả dần theo quỹ đạo (rẽ trọng lực): gần thẳng đứng lúc rời bệ, gần nằm ngang lúc vào quỹ đạo.
+		var sc := 1.0 - 0.45 * smoothstep(0.4, 1.0, p)
+		var tilt := 0.9 * smoothstep(0.08, 1.0, p)
+		_draw_stage_debris(pos, sc, tilt)
+		_draw_rocket_at(pos + shake, sc, flame, tilt + off * 0.08 * sin(_t * 40.0))
 	else:
 		for q in _boom:
 			var px: float = pos.x + q.vx * _end_t * 90.0
@@ -1257,6 +1629,25 @@ func _draw_markers() -> void:
 			draw_circle(bp, 10.0, Color.WHITE)
 			draw_circle(bp, 8.5, UIKit.BAD if st == "sell" else UIKit.GOOD_DARK)
 			draw_string(_font, bp + Vector2(-10.0, 4.5), str(cnt), HORIZONTAL_ALIGNMENT_CENTER, 20.0, 12, Color.WHITE)
+		# Phiếu phóng (NP mục 1): ba chấm dưới bong bóng Bệ phóng (hàng, nhiên liệu, thời tiết), xanh là đạt.
+		if st == "pad":
+			var fuel := Game.fuel_state()
+			var band := Game.wind_band()
+			var marks: Array = [
+				UIKit.GOOD if not Game.on_ship().is_empty() else Color(1, 1, 1, 0.45),
+				UIKit.GOOD if fuel == "ready" else (Color.html("#3fa9f5") if fuel == "pumping" and fmod(_t, 0.6) < 0.3 else Color(1, 1, 1, 0.45)),
+				UIKit.GOOD if band == 0 else (UIKit.IGNITE if band == 1 else UIKit.BAD),
+			]
+			for i in marks.size():
+				var mp := p + Vector2((float(i) - 1.0) * 13.0, r + 16.0)
+				draw_circle(mp, 5.5, UIKit.INK)
+				draw_circle(mp, 4.0, marks[i])
+		# Trạm thông tin (NP-R11): gió vượt giới hạn của tàu thì hiện số gió, cam là phóng liều, đỏ là đóng bãi.
+		if st == "wx" and Game.wind_band() > 0:
+			var wp := p + Vector2(r * 0.8, -r * 0.8)
+			draw_circle(wp, 11.0, Color.WHITE)
+			draw_circle(wp, 9.5, UIKit.IGNITE if Game.wind_band() == 1 else UIKit.BAD)
+			draw_string(_font, wp + Vector2(-11.0, 4.0), str(roundi(Game.wind_now())), HORIZONTAL_ALIGNMENT_CENTER, 22.0, 11, Color.WHITE)
 	# Mũi tên nhỏ trên xe: vẫn thấy xe ở đâu khi nó chạy ra sau một công trình.
 	var rp := _s(_iso(_rover.x, _rover.y, 74.0)) + Vector2(0, sin(_t * 4.0) * 2.0)
 	draw_colored_polygon(PackedVector2Array([rp + Vector2(-7, -8), rp + Vector2(7, -8), rp + Vector2(0, 2)]), Color(1, 1, 1, 0.9))
@@ -1297,7 +1688,7 @@ func _draw_launch_hud() -> void:
 	# Thanh độ cao + thân vỏ ở giữa trên.
 	var bw := minf(440.0, size.x - 40.0)
 	var bx := (size.x - bw) * 0.5
-	draw_style_box(_glass, Rect2(bx, 14.0, bw, 84.0))
+	draw_style_box(_glass, Rect2(bx, 14.0, bw, 108.0))
 	draw_string(_font, Vector2(bx + 18.0, 38.0), String(d.name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, bw - 100.0, 15, Color.WHITE)
 	draw_string(_font, Vector2(bx, 38.0), "%d%%" % roundi(_prog * 100.0), HORIZONTAL_ALIGNMENT_RIGHT, bw - 18.0, 15, Color.html("#8fe3ff"))
 	var tr := Rect2(bx + 18.0, 48.0, bw - 36.0, 12.0)
@@ -1310,6 +1701,33 @@ func _draw_launch_hud() -> void:
 	if _hull > 0.01:
 		var hc := UIKit.BAD.lerp(UIKit.GOOD, clampf(_hull * 1.4 - 0.2, 0.0, 1.0))
 		draw_style_box(UIKit.flat(hc, Color(0, 0, 0, 0), 0, 5), Rect2(hr.position, Vector2(maxf(10.0, hr.size.x * _hull), hr.size.y)))
+	# NP-R12: vạch mốc của từng pha trên thanh tiến độ, và mốc bỏ chụp mũi.
+	for ph in PHASES:
+		if float(ph.to) < 1.0:
+			var tx := tr.position.x + tr.size.x * float(ph.to)
+			draw_line(Vector2(tx, tr.position.y - 2.0), Vector2(tx, tr.end.y + 2.0), Color(1, 1, 1, 0.85), 2.0)
+	var fx := tr.position.x + tr.size.x * FAIRING_AT
+	draw_circle(Vector2(fx, tr.get_center().y), 3.0, Color(1, 1, 1, 0.85))
+	# Bảng đo xa: đồng hồ T+, độ cao, tốc độ.
+	var tm := telemetry(_prog)
+	var secs := int(float(tm.t)) if _stage != "count" else 0
+	var tele := "T+%02d:%02d   %d km   %s km/h" % [secs / 60, secs % 60, roundi(float(tm.alt)), str(roundi(float(tm.v) / 100.0) * 100)]
+	draw_string(_font, Vector2(bx, 110.0), tele, HORIZONTAL_ALIGNMENT_CENTER, bw, 13, Color.html("#cfe9ff"))
+
+	# Tên pha bay ngay dưới bảng; vừa sang pha thì nháy sáng một nhịp cho dễ thấy.
+	if _stage == "fly":
+		var cur: Dictionary = PHASES[_phase_i]
+		var flash := _phase_t < 0.9 and fmod(_phase_t, 0.3) < 0.15
+		draw_string_outline(_font, Vector2(0, 150.0), String(cur.name).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, 8, UIKit.INK)
+		draw_string(_font, Vector2(0, 150.0), String(cur.name).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, Color.html("#ffe08a") if flash else Color.WHITE)
+		if _fair_t >= 0.0 and _fair_t < 1.8:
+			_label(Vector2(size.x * 0.5, 176.0), "Bỏ chụp mũi: tàu nhẹ hơn", 12)
+		elif _sep_t >= 0.0 and _sep_t < 1.8:
+			_label(Vector2(size.x * 0.5, 176.0), "Tách tầng 1", 12)
+
+	# NP-R8: phóng trong gió vượt giới hạn thì nhắc dưới tên pha.
+	if float(desc.get("over", 0.0)) > 0.0:
+		_label(Vector2(size.x * 0.5, 202.0), "Gió %d%%: vùng xanh hẹp và dao động rộng hơn" % roundi(float(desc.get("wind", 0.0))), 12)
 
 	# Thước lực đẩy dọc bên phải: vùng xanh trôi lên xuống, điểm trắng là lực đẩy hiện tại.
 	var gh := clampf(size.y * 0.5, 190.0, 380.0)
@@ -1335,10 +1753,19 @@ func _draw_launch_hud() -> void:
 	# Nút giữ ở giữa dưới.
 	var hc2 := Vector2(size.x * 0.5, size.y - 86.0)
 	var holding := _hold or (auto_pilot and _m < _z)
+	if _hired():
+		holding = _m + _mv * 0.22 < _z
 	draw_circle(hc2 + Vector2(0, 5), 40.0, UIKit.IGNITE_DARK if holding else Color(0, 0, 0, 0.25))
 	draw_circle(hc2 + Vector2(0, 3.0 if holding else 0.0), 40.0, UIKit.IGNITE if holding else UIKit.GLASS_HI)
 	Icons.draw(self, "flame", hc2 + Vector2(0, 3.0 if holding else 0.0), 40.0)
-	_label(Vector2(size.x * 0.5, size.y - 26.0), "GIỮ để tăng lực đẩy · THẢ để giảm · giữ tên lửa trong vùng xanh", 12)
+	# Dòng dưới cùng nói việc của pha hiện tại; lúc đếm ngược thì nhắc cách điều khiển.
+	var tip := "GIỮ để tăng ga · THẢ để giảm · giữ tên lửa trong vùng xanh"
+	if _stage == "fly":
+		tip = "LÁI TỰ ĐỘNG: máy tính bay đang giữ ga" if _hired() else String(PHASES[_phase_i].tip)
+	_label(Vector2(size.x * 0.5, size.y - 26.0), tip, 12)
+
+	if _stage != "count":
+		_draw_orbit_map()
 
 	var big := int(clampf(size.y * 0.13, 40.0, 84.0))
 	var mid := size.y * 0.42

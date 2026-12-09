@@ -1,18 +1,21 @@
 extends Control
 ## Màn hình chính kiểu "Creatures of the Deep": cảnh (WorldView) chiếm trọn màn hình, HUD gần như trống:
 ## góc trái trên là ảnh đại diện + cấp + thanh kinh nghiệm, góc phải trên là ô ngọc và ô xu,
-## góc phải dưới là hai nút tròn (thùng xe, điện thoại), giữa dưới là nút hành động chỉ hiện khi xe đứng cạnh một trạm.
+## góc phải dưới là hai nút tròn (thùng xe, điện thoại), giữa dưới là nút hành động chỉ hiện khi xe đứng cạnh một trạm,
+## góc trái dưới là cần lái ảo (Joystick); máy có bàn phím thì lái bằng phím mũi tên hoặc W A S D.
 ## Mọi bảng chi tiết là thẻ nổi giữa màn hình, mở khi xe tới trạm hoặc từ điện thoại.
 ## Phóng lên tới nơi thì cảnh căn cứ nhường chỗ cho màn giao hàng (SurfaceView, TVT mục 8.4); tàu rời hành tinh thì quay lại căn cứ.
 
 const PANEL_TITLE := {
 	"launch": "Bệ phóng", "depot": "Kho hàng", "rover": "Thùng xe", "shop": "Xưởng",
 	"orders": "Đài chỉ huy", "orders_view": "Đài chỉ huy", "album": "Bộ sưu tập", "phone": "Điện thoại", "result": "Chuyến bay",
-	"press": "Trạm ép",
+	"press": "Trạm ép", "fuel": "Kho nhiên liệu", "weather": "Trạm thông tin",
 }
 ## Trạm → thẻ mở ra, và chữ trên nút hành động.
-const STATION_PANEL := {"pad": "launch", "quest": "orders", "shop": "shop", "sell": "depot", "press": "press"}
-const STATION_ACTION := {"pad": "Bệ phóng", "quest": "Nhận đơn", "shop": "Xưởng", "sell": "Lấy hàng", "press": "Trạm ép"}
+const STATION_PANEL := {"pad": "launch", "quest": "orders", "shop": "shop", "sell": "depot", "press": "press", "fuel": "fuel", "wx": "weather"}
+const XP_BAR_W := 108.0          # bề rộng thanh kinh nghiệm khi hàng trên còn chỗ
+const STATION_ACTION := {"pad": "Bệ phóng", "quest": "Nhận đơn", "shop": "Xưởng", "sell": "Lấy hàng", "press": "Trạm ép",
+	"fuel": "Nhiên liệu", "wx": "Thời tiết"}
 
 var view: WorldView
 var surface: SurfaceView
@@ -27,6 +30,8 @@ var _cube_lbl: Label
 var _cube_pill: Control
 var _quest_btn: RoundButton
 var _top_left: HBoxContainer
+var _top_right: HBoxContainer
+var _joy: Joystick
 var _cargo_btn: RoundButton
 var _phone_btn: RoundButton
 var _action: RoundButton
@@ -57,6 +62,8 @@ var _toast_tween: Tween
 var _catch_queue: Array = []
 var _catch_open := false
 var _dirty := false
+var orbit: OrbitView
+var _pending: Dictionary = {}          # mô tả lần phóng đang ở chặng bay, chờ tới nơi để hạ cánh
 
 
 func _ready() -> void:
@@ -79,6 +86,8 @@ func _ready() -> void:
 	view.drop_reached.connect(func(id: int) -> void: Game.pickup(id))
 	view.launch_finished.connect(_on_launch_finished)
 	surface.finished.connect(_on_mission_finished)
+	orbit.arrived.connect(_on_orbit_arrived)
+	orbit.finished.connect(_on_orbit_finished)
 	_refresh()
 	if int(Game.s.launches) == 0 and (Game.s.accepted as Array).is_empty():
 		_show_toast("Chạm vào Đài chỉ huy để nhận đơn, lấy kiện ở Kho hàng, rồi chở ra Bệ phóng.", 7.0)
@@ -100,6 +109,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if OS.is_debug_build():
 				view.auto_pilot = not view.auto_pilot
 				surface.auto_pilot = view.auto_pilot
+				orbit.auto_pilot = view.auto_pilot
 				_show_toast("Tự lái (phóng, hạ cánh, giao hàng): %s" % ("bật" if view.auto_pilot else "tắt"))
 		KEY_ESCAPE:
 			close_panel()
@@ -142,6 +152,10 @@ func _build() -> void:
 	surface.set_anchors_preset(Control.PRESET_FULL_RECT)
 	surface.visible = false
 	add_child(surface)
+	orbit = OrbitView.new()
+	orbit.set_anchors_preset(Control.PRESET_FULL_RECT)
+	orbit.visible = false
+	add_child(orbit)
 
 	_hud = _ignore(Control.new())
 	_hud.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -174,7 +188,7 @@ func _build() -> void:
 	_xp_lbl = UIKit.lbl("0/50", "GlassSmall")
 	xv.add_child(_xp_lbl)
 	_xp_bar = UIKit.bar(0.0, 8, Color.html("#5ad1ff"))
-	_xp_bar.custom_minimum_size = Vector2(108, 8)
+	_xp_bar.custom_minimum_size = Vector2(XP_BAR_W, 8)
 	_xp_bar.add_theme_stylebox_override("background", UIKit.flat(Color(1, 1, 1, 0.2), Color(0, 0, 0, 0), 0, 8))
 	xv.add_child(_xp_bar)
 	tl.add_child(xpp)
@@ -194,12 +208,14 @@ func _build() -> void:
 	tr.offset_right = -12
 	tr.offset_top = 12
 	_hud.add_child(tr)
+	_top_right = tr
 	# Ô khối ép (BPL-R15) chỉ hiện từ khi người chơi gom được tải phế liệu đầu tiên.
+	# Nằm ngoài hàng ngọc / xu và tự đặt chỗ (_place_quest_btn): màn hẹp thì xuống hàng dưới, khỏi đè thanh kinh nghiệm.
 	var kp := UIKit.pill("cube", "0")
 	_cube_lbl = kp[1]
 	_cube_pill = kp[0]
 	_cube_pill.visible = false
-	tr.add_child(_cube_pill)
+	_hud.add_child(_cube_pill)
 	var gp := UIKit.pill("gem", "0")
 	_gem_lbl = gp[1]
 	tr.add_child(gp[0])
@@ -271,6 +287,14 @@ func _build() -> void:
 	_action.pressed.connect(_do_action)
 	_hud.add_child(_action)
 
+	# --- Góc trái dưới: cần lái ảo. Nằm ngoài _hud vì màn giao hàng trên hành tinh cũng dùng (lúc đó _hud ẩn). ---
+	_joy = Joystick.new()
+	_joy.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_joy.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_joy.offset_left = 6
+	_joy.offset_bottom = -6
+	add_child(_joy)
+
 	# --- Thẻ nổi ---
 	_modal = Control.new()
 	_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -331,11 +355,15 @@ func _process(delta: float) -> void:
 	# TVT-R2: đồng hồ trạm chỉ chạy khi người chơi đang ở cảnh căn cứ.
 	if not _away() and _open == "" and not _catch_open:
 		Game.tick(delta)
+	# NP-R2: nhiên liệu nạp theo giây thực, kể cả lúc đang mở thẻ (nếu không thì mở thẻ Bệ phóng ra chờ sẽ không bao giờ xong).
+	if not _away():
+		Game.pump(delta)
 	var day := float(Game.s.day)
 	if int(day) != _day_shown:
 		_day_shown = int(day)
 		_day_lbl.text = "Ngày %d" % _day_shown
 	_day_bar.value = day - floorf(day)
+	_steer()
 	# Hạn giao trôi theo đồng hồ chứ không theo tín hiệu changed: nhắc việc được xem lại mỗi giây.
 	_goal_acc += delta
 	if _goal_acc >= 1.0:
@@ -348,21 +376,73 @@ func _process(delta: float) -> void:
 
 # ======================= Cập nhật =======================
 
+## Lái tay: cần lái ảo (hoặc phím mũi tên, W A S D) điều khiển xe ở căn cứ, và xe robot lúc giao hàng trên hành tinh.
+## Đang mở thẻ, đang xem mẫu vật, đang phóng hay đang hạ cánh thì cần lái ẩn và xe không nhận lệnh lái.
+func _steer() -> void:
+	var on_surface := surface.visible
+	var can := (surface.stage() == "drive") if on_surface else (not view.running and not orbit.visible and _open == "" and not _catch_open)
+	_joy.visible = can
+	var v := Vector2.ZERO
+	if can:
+		v = _joy.vector
+		if v == Vector2.ZERO:
+			v = _key_vector()
+	view.stick = Vector2.ZERO if on_surface else v
+	surface.stick = v if on_surface else Vector2.ZERO
+
+
+func _key_vector() -> Vector2:
+	var v := Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A):
+		v.x -= 1.0
+	if Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D):
+		v.x += 1.0
+	if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W):
+		v.y -= 1.0
+	if Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S):
+		v.y += 1.0
+	return v.limit_length(1.0)
+
+
 ## Người chơi đang không ở cảnh căn cứ: đang phóng, hoặc đang ở màn giao hàng trên hành tinh.
 func _away() -> bool:
-	return view.running or surface.visible
+	return view.running or surface.visible or orbit.visible
 
 
-## Nút nhiệm vụ nằm cạnh thanh kinh nghiệm; màn hẹp (điện thoại dọc) thì xuống dưới ảnh đại diện để khỏi đè ô ngọc.
+## Xếp các ô ở hàng trên sao cho không ô nào đè ô nào, ở mọi bề rộng màn hình.
+## Nút nhiệm vụ nằm cạnh thanh kinh nghiệm; màn hẹp (điện thoại dọc) thì xuống dưới ảnh đại diện.
+## Ô khối ép nằm trước ô ngọc nếu còn chỗ, không thì xuống hàng dưới. Ô ngày nằm giữa nếu còn chỗ, không thì xuống hàng dưới.
 func _place_quest_btn() -> void:
-	if size.x >= 560.0:
-		_quest_btn.position = Vector2(_top_left.position.x + _top_left.size.x + 8.0, 8.0)
+	var wide := size.x >= 560.0
+	# Hàng trên chật (màn hẹp, số xu dài) thì thu ngắn thanh kinh nghiệm cho vừa khoảng trống trước ô ngọc.
+	var fixed := _top_left.get_combined_minimum_size().x - _xp_bar.custom_minimum_size.x
+	var bar_w := clampf(_top_right.position.x - 8.0 - _top_left.position.x - fixed, 44.0, XP_BAR_W)
+	if not is_equal_approx(_xp_bar.custom_minimum_size.x, bar_w):
+		_xp_bar.custom_minimum_size.x = bar_w
+	_top_left.reset_size()
+	var left_end := _top_left.position.x + _top_left.size.x      # mép phải của cụm bên trái ở hàng trên
+	if wide:
+		_quest_btn.position = Vector2(left_end + 8.0, 8.0)
+		left_end = _quest_btn.position.x + _quest_btn.size.x
 	else:
 		_quest_btn.position = Vector2(10.0, 84.0)
-	if size.x >= 700.0:
-		_day_pill.position = Vector2((size.x - _day_pill.size.x) * 0.5, 12.0)
+	var right_start := _top_right.position.x                      # mép trái của cụm bên phải ở hàng trên
+	_cube_pill.reset_size()
+	var cube_top := _cube_pill.visible and right_start - 8.0 - _cube_pill.size.x >= left_end + 8.0
+	if cube_top:
+		right_start -= 8.0 + _cube_pill.size.x
+		_cube_pill.position = Vector2(right_start, 12.0)
+	var day_x := (size.x - _day_pill.size.x) * 0.5
+	var day_top := day_x >= left_end + 8.0 and day_x + _day_pill.size.x + 8.0 <= right_start
+	var row2 := size.x - 12.0                                     # mép phải còn trống ở hàng dưới
+	if day_top:
+		_day_pill.position = Vector2(day_x, 12.0)
 	else:
-		_day_pill.position = Vector2(size.x - _day_pill.size.x - 12.0, 56.0)
+		row2 -= _day_pill.size.x
+		_day_pill.position = Vector2(row2, 56.0)
+		row2 -= 8.0
+	if _cube_pill.visible and not cube_top:
+		_cube_pill.position = Vector2(row2 - _cube_pill.size.x, 56.0)
 
 
 func _refresh() -> void:
@@ -391,13 +471,14 @@ func _refresh() -> void:
 	if near != "":
 		_action.icon = String(WorldView.STATION_ICON[near])
 		_action.caption = String(STATION_ACTION[near])
-		_action.badge = (near == "quest" and ready > 0) or (near == "sell" and not Game.at_depot().is_empty()) or (near == "pad" and carried > 0) or (near == "press" and scrap > 0)
+		_action.badge = (near == "quest" and ready > 0) or (near == "sell" and not Game.at_depot().is_empty()) or (near == "pad" and carried > 0) or (near == "press" and scrap > 0) \
+			or (near == "fuel" and Game.fuel_state() == "none" and not Game.on_ship().is_empty())
 	_update_goal()
 	if _open != "":
 		_fill_panel()
 
 
-## Ô "việc kế tiếp" ở góc trái dưới; màn hẹp thì nằm phía trên hàng nút, khỏi đè nút hành động ở giữa.
+## Ô "việc kế tiếp": nằm cạnh cần lái nếu khoảng giữa cần lái và nút hành động đủ rộng, không thì nằm ngay trên cần lái.
 func _update_goal() -> void:
 	_goal_step = Game.next_step()
 	var text := String(_goal_step.text)
@@ -405,12 +486,16 @@ func _update_goal() -> void:
 	_goal_icon.kind = String(_goal_step.icon)
 	_goal_lbl.text = text
 	_goal.add_theme_stylebox_override("panel", UIKit.flat(UIKit.URGENT if urgent else UIKit.GLASS, Color(0, 0, 0, 0), 0, 18, 12, 7))
-	var narrow := size.x < 640.0
-	var room := (size.x - 24.0) if narrow else (size.x * 0.5 - 70.0)
+	var beside_room := size.x * 0.5 - 70.0 - Joystick.SPAN - 14.0
+	var beside := beside_room >= 250.0
+	var room := beside_room if beside else (size.x - 24.0)
 	var want := UIKit.bold().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 4.0
 	_goal_lbl.custom_minimum_size.x = clampf(want, 40.0, maxf(40.0, minf(room, 380.0) - 62.0))
 	_goal.reset_size()
-	_goal.position = Vector2(12.0, size.y - _goal.size.y - (118.0 if narrow else 12.0))
+	if beside:
+		_goal.position = Vector2(Joystick.SPAN + 14.0, size.y - _goal.size.y - 12.0)
+	else:
+		_goal.position = Vector2(12.0, size.y - _goal.size.y - Joystick.SPAN - 12.0)
 
 
 func _on_goal_input(event: InputEvent) -> void:
@@ -512,6 +597,10 @@ func _fill_panel() -> void:
 			Panels.phone(_body, self, _confirm_reset)
 		"press":
 			Panels.press(_body, self)
+		"fuel":
+			Panels.fuel(_body, self, near == "fuel")
+		"weather":
+			Panels.weather(_body, self)
 	# Ô nào được đánh dấu "pin" (Panels._pin) thì xuống đáy thẻ, ngoài vùng cuộn.
 	for c in _body.get_children():
 		if c.has_meta("pin"):
@@ -593,10 +682,36 @@ func _on_launch_finished(d: Dictionary, ok: bool) -> void:
 		Game.finish_launch(d, false, view.pick_drop_cell())
 		_dirty = true
 		return
-	Game.begin_mission(d)
+	# NP-R24: lên tới quỹ đạo thì sang cảnh quỹ đạo, tàu vẫn hiện đang bay, bản đồ tuyến nằm ở góc.
 	_toast_panel.visible = false
 	view.visible = false
+	orbit.time_scale = view.time_scale
+	orbit.hired = bool(d.get("auto", false))
+	if Game.docks(String(d.dest)):
+		# Trạm trên quỹ đạo: không đáp, thả hàng ra không trung cho trạm bắt.
+		Game.begin_mission(d)
+		Game.mission_landed("orbit")
+		orbit.begin_dock(String(d.dest))
+	else:
+		_pending = d
+		orbit.begin_cruise(String(d.dest))
+	_dirty = true
+
+
+## Hết chặng bay tới Mặt Trăng hoặc hành tinh: sang pha hạ cánh.
+func _on_orbit_arrived() -> void:
+	orbit.visible = false
+	Game.begin_mission(_pending)
+	_pending = {}
 	surface.begin()
+	_dirty = true
+
+
+## Trạm đã nhận hết kiện (hoặc kiện đã trượt hết): tàu về căn cứ, chốt sổ chuyến.
+func _on_orbit_finished() -> void:
+	orbit.visible = false
+	view.visible = true
+	Game.finish_mission(view.pick_drop_cell())
 	_dirty = true
 
 

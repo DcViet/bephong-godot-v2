@@ -130,6 +130,19 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, s: float, col: Color 
 			_poly(ci, c, s, [Vector2(-0.2, -0.36), Vector2(0.2, -0.36), Vector2(0.44, 0.3), Vector2(-0.44, 0.3)], col)
 			_poly(ci, c, s, [Vector2(-0.44, 0.3), Vector2(0.44, 0.3), Vector2(0.36, 0.44), Vector2(-0.36, 0.44)], Color.html("#e26645"))
 			ci.draw_circle(c + Vector2(0, -0.06) * s, s * 0.1, dk)
+		"fuel":
+			# Giọt nhiên liệu (NP): thân tròn, đỉnh nhọn, một vệt sáng.
+			var drop := Color.html("#3fa9f5") if col == Color.WHITE else col
+			ci.draw_circle(c + Vector2(0, 0.14) * s, s * 0.3, drop)
+			_poly(ci, c, s, [Vector2(0, -0.48), Vector2(0.26, 0.0), Vector2(-0.26, 0.0)], drop)
+			ci.draw_circle(c + Vector2(-0.1, 0.2) * s, s * 0.08, Color(1, 1, 1, 0.7 * col.a))
+		"wind":
+			# Gió (NP): ba vệt ngang, hai vệt ngoài cuộn lại ở đầu.
+			_line(ci, c, s, Vector2(-0.42, -0.2), Vector2(0.14, -0.2), col, 0.11)
+			ci.draw_arc(c + Vector2(0.14, -0.32) * s, s * 0.12, -PI * 0.5, PI * 0.5, 10, col, s * 0.11, true)
+			_line(ci, c, s, Vector2(-0.42, 0.02), Vector2(0.4, 0.02), col, 0.11)
+			_line(ci, c, s, Vector2(-0.42, 0.24), Vector2(0.06, 0.24), col, 0.11)
+			ci.draw_arc(c + Vector2(0.06, 0.36) * s, s * 0.12, -PI * 0.5, PI * 0.5, 10, col, s * 0.11, true)
 		_:
 			ci.draw_circle(c, s * 0.3, col)
 
