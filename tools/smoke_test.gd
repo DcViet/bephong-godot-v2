@@ -65,6 +65,7 @@ func _run() -> void:
 	game.autosave = false    # không đụng tới file lưu thật của người chơi
 	game.rng.seed = SEED
 	game.dock_in_orbit = false   # các mục cũ thử màn bề mặt bằng tuyến Trạm quỹ đạo; thả hàng trên quỹ đạo thử riêng ở mục "Trên quỹ đạo"
+	game.booster_enabled = false   # luật tầng 1 tự về có mục kiểm thử riêng
 	game.wind_fixed = 10.0   # gió lặng cố định; thời tiết thật thử riêng ở mục "Ngày phóng"
 	game.cheat = false
 	game.new_game()
@@ -183,7 +184,7 @@ func _run() -> void:
 	_check(game.launching and view.running and main._open == "", "đang phóng, thẻ đóng lại")
 	var day_launch: float = game.s.day
 	view.time_scale = 6.0
-	await _until(func() -> bool: return game.in_mission() or not game.launching)
+	await _until(func() -> bool: return game.in_mission() or not game.launching, 240.0)   # có thêm chặng bay và đốt lên quỹ đạo nên lâu hơn
 	_check(game.in_mission() and surface.visible and not view.visible, "lên tới nơi: cảnh căn cứ nhường chỗ cho màn giao hàng")
 	_check(int(game.s.coins) == coins0 and game.on_ship().size() == n_loaded, "chưa giao thì chưa có tiền, kiện vẫn trên tàu")
 	_check(not main._hud.visible, "HUD căn cứ ẩn trong màn giao hàng")
@@ -191,7 +192,7 @@ func _run() -> void:
 	_check(main._open == "", "đang ở hành tinh thì không mở được thẻ của căn cứ")
 	await _until(func() -> bool: return not game.in_mission() or String(game.mission.landing) != "")
 	_check(game.in_mission() and String(game.mission.landing) == "soft", "tự lái hãm đúng lúc: hạ cánh êm")
-	await _until(func() -> bool: return not game.launching, 120.0)
+	await _until(func() -> bool: return not game.launching, 240.0)
 	_check(not game.launching and not game.in_mission() and view.visible and not surface.visible, "giao xong: tàu rời hành tinh, về lại cảnh căn cứ")
 	_check(is_equal_approx(float(game.s.day), day_launch), "đang phóng và đang giao hàng thì đồng hồ trạm dừng")
 	var bonus := roundi(float(pay_sum) * GameData.FULL_BONUS) if full else 0
@@ -935,6 +936,17 @@ func _run() -> void:
 	await _until(func() -> bool: return not game.in_mission(), 120.0)
 	await _wait(3)
 	main.close_panel()
+
+	print("Tầng 1 tự về tháp và bảo trì (NP-R38)")
+	game.booster_enabled = true
+	game.new_game()
+	game.booster_sent()
+	_check(game.booster_state() == "away" and game.launch_block() == "Tầng 1 đang về tháp", "vừa phóng xong: tầng 1 đang về, chưa phóng lần tới được")
+	game.booster_landed()
+	_check(String(game.launch_block()).begins_with("Tầng 1 đang bảo trì"), "đáp về tháp: vào bảo trì, chưa phóng lần tới được")
+	game.tick(GameData.DAY_SECONDS * 1.01)
+	_check(game.booster_state() == "ready" and game.launch_block() != "Tầng 1 đang bảo trì", "sau một ngày trạm: tầng 1 sẵn sàng")
+	game.booster_enabled = false
 
 	print("Tính toán quỹ đạo (NP mục 12)")
 	var om: GDScript = load("res://scripts/orbit_math.gd")

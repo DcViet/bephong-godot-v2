@@ -64,14 +64,53 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var rs := RandomNumberGenerator.new()
-	rs.seed = 23
-	for i in 110:
-		_stars.append({"x": rs.randf(), "y": rs.randf(), "r": rs.randf() * 1.5 + 0.7, "ph": rs.randf() * 6.0})
+	rs.seed = 7
+	for i in 90:
+		_stars.append({"x": rs.randf(), "y": rs.randf(), "r": rs.randf() * 1.6 + 0.8, "ph": rs.randf() * 6.0})
 	_route = RouteMap.new()
 	_route.loop = false
 	_route.position = Vector2(12, 12)
 	_route.size = Vector2(196, 176)
 	add_child(_route)
+
+
+## Cảnh chung với lúc tên lửa còn bay (WorldView._draw_space): cùng Mặt Trời, Mặt Trăng, sao và đường cong Trái Đất ở cùng chỗ,
+## để lúc tới quỹ đạo khung hình không nhảy. Hàm static để WorldView dùng chung.
+## Tỉ lệ chiều cao tầng 2 (phần trên) trên ảnh tên lửa: tầng 1 là phần dưới (NP-R37).
+const STAGE_SPLIT := 0.5
+
+
+static func sun_at(sz: Vector2) -> Vector2:
+	return Vector2(sz.x * 0.14, 84.0) if sz.x >= 700.0 else Vector2(40.0, 160.0)
+
+
+static func sun_scale(sz: Vector2) -> float:
+	return 1.0 if sz.x >= 700.0 else 0.55
+
+
+## [tâm, bán kính] của Mặt Trăng: to hơn khi tàu đi Mặt Trăng.
+static func moon_at(sz: Vector2, big: bool) -> Array:
+	var r := 34.0 if big else 20.0
+	return [Vector2(sz.x * 0.8, 156.0 + r), r]
+
+
+## Chiều dài thân tàu trên màn hình (px): màn hẹp thì tàu nhỏ lại cho khỏi tràn mép.
+static func ship_len(sz: Vector2) -> float:
+	return clampf(minf(sz.y * 0.24, sz.x * 0.3), 96.0, 190.0)
+
+
+## Tâm tàu trên màn hình khi ở cảnh quỹ đạo.
+static func ship_screen(sz: Vector2) -> Vector2:
+	return Vector2(maxf(sz.x * 0.22, ship_len(sz) * 0.5 + 10.0), sz.y * 0.46)
+
+
+## Đồng hồ của cảnh này bắt đầu từ đồng hồ của cảnh phóng (sync_clock), để sao, mây và sóng sáng không nhảy lúc chuyển cảnh.
+var _clock0 := 0.0
+
+
+func sync_clock(t: float) -> void:
+	_clock = t
+	_clock0 = t
 
 
 func mode() -> String:
@@ -275,12 +314,12 @@ func _step_dock(dt: float) -> void:
 # ======================= Vẽ =======================
 
 func _ship_pos() -> Vector2:
-	return Vector2(maxf(size.x * 0.22, _ship_len() * 0.5 + 10.0), size.y * 0.46 + sin(_clock * 0.8) * 3.0)
+	return ship_screen(size) + Vector2(0.0, sin(_clock * 0.8) * 3.0 * clampf(_t, 0.0, 1.0))
 
 
 ## Chiều dài thân tàu trên màn hình (px): màn hẹp thì tàu nhỏ lại cho khỏi tràn mép.
 func _ship_len() -> float:
-	return clampf(minf(size.y * 0.24, size.x * 0.3), 96.0, 190.0)
+	return ship_len(size)
 
 
 ## Tâm trạm ISS trên màn hình: lúc tiếp cận trượt vào từ mép phải, sau đó dao động lên xuống quanh tầm của tàu.
@@ -300,11 +339,11 @@ func _port() -> Vector2:
 
 func _draw() -> void:
 	var p := GameData.planet(_dest)
-	draw_rect(Rect2(Vector2.ZERO, size), Color.html("#070b1f"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color.html(String(GameData.planet(_dest).sky)))
 	# Sao trôi chậm về phía sau: tàu đang lao đi trên quỹ đạo.
 	for st in _stars:
-		var x := fposmod(float(st.x) * size.x - _clock * 9.0 * (0.4 + float(st.r) * 0.4), size.x)
-		draw_circle(Vector2(x, float(st.y) * size.y), float(st.r), Color(0.92, 0.95, 1.0, 0.6 + 0.35 * sin(_clock * 1.4 + float(st.ph))))
+		var x := fposmod(float(st.x) * size.x - (_clock - _clock0) * 9.0 * (0.4 + float(st.r) * 0.4), size.x)
+		draw_circle(Vector2(x, float(st.y) * size.y), float(st.r), Color(0.92, 0.95, 1.0, 0.65 + 0.35 * sin(_clock * 1.4 + float(st.ph))))
 	_draw_sun()
 	var leave := 0.0 if _mode == "dock" or _dest == "leo" else clampf(_t / CRUISE_SECS, 0.0, 1.0)
 	_draw_target(p, leave)
@@ -321,25 +360,38 @@ func _draw() -> void:
 
 
 func _draw_sun() -> void:
-	var wide := size.x >= 700.0
-	var ss := 1.0 if wide else 0.6
-	# Màn rộng: giữa bản đồ góc trái và bảng trên cùng. Màn hẹp: góc phải trên, cạnh bản đồ.
-	var sun := Vector2(size.x * 0.25, 70.0) if wide else Vector2(size.x - 56.0, 58.0)
+	var sun := sun_at(size)
+	var ss := sun_scale(size)
 	for i in 5:
-		draw_circle(sun, (22.0 + float(i) * 14.0) * ss, Color(1.0, 0.9, 0.6, 0.09))
-	draw_circle(sun, 20.0 * ss, Color(1.0, 0.97, 0.85))
+		draw_circle(sun, (26.0 + float(i) * 16.0) * ss, Color(1.0, 0.9, 0.6, 0.09))
+	for i in 8:
+		var a := TAU * float(i) / 8.0 + _clock * 0.05
+		draw_line(sun + Vector2(cos(a), sin(a)) * 30.0 * ss, sun + Vector2(cos(a), sin(a)) * (58.0 + 6.0 * sin(_clock * 2.0 + float(i))) * ss, Color(1.0, 0.93, 0.7, 0.35), 2.0, true)
+	draw_circle(sun, 24.0 * ss, Color(1.0, 0.97, 0.85))
 
 
 ## Điểm đến hiện dần ở góc phải trên trong chặng bay (ảnh hành tinh của bộ hình); ở quỹ đạo thấp thì chỉ có Mặt Trăng nhỏ ở xa.
 func _draw_target(p: Dictionary, leave: float) -> void:
 	var id := String(p.id)
-	var tex := Art.planet("moon" if id == "leo" else id)
-	var r := 16.0 if id == "leo" else lerpf(18.0, minf(size.x, size.y) * 0.2, smoothstep(0.2, 1.0, leave))
-	var c := Vector2(size.x - 60.0 - r, 150.0 + r)
-	if tex != null:
-		draw_texture_rect(tex, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false)
+	if id == "leo" or id == "moon":
+		var mm := moon_at(size, id == "moon")
+		var c: Vector2 = mm[0]
+		var r: float = mm[1]
+		var tex := Art.planet("moon")
+		if tex != null:
+			draw_texture_rect(tex, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false)
+		else:
+			draw_circle(c, r, Color(0.8, 0.8, 0.85))
+		return
+	# Hành tinh đích hiện dần khi tàu đã rời quỹ đạo.
+	var tex2 := Art.planet(id)
+	var fade := clampf(_t / 1.5, 0.0, 1.0) * clampf(leave * 4.0, 0.0, 1.0)
+	var r2 := lerpf(18.0, minf(size.x, size.y) * 0.2, smoothstep(0.2, 1.0, leave))
+	var c2 := Vector2(size.x - 60.0 - r2, 150.0 + r2)
+	if tex2 != null:
+		draw_texture_rect(tex2, Rect2(c2 - Vector2(r2, r2), Vector2(r2, r2) * 2.0), false, Color(1, 1, 1, fade))
 	else:
-		draw_circle(c, r, Color(0.8, 0.8, 0.85))
+		draw_circle(c2, r2, Color(0.8, 0.8, 0.85, fade))
 
 
 ## Đường cong Trái Đất ở đáy màn hình; `k` = 1 lúc đang trên quỹ đạo thấp, giảm về 0 khi tàu đã đi xa.
@@ -353,9 +405,9 @@ func _draw_earth(k: float) -> void:
 	draw_circle(c, rad, Color(0.09, 0.3, 0.62))
 	# Mặt đất trượt về phía sau liên tục: một vòng quỹ đạo thấp mất khoảng 92 phút.
 	var span := size.x + 400.0
-	for i in 16:
+	for i in 14:
 		var st: Dictionary = _stars[i]
-		var x := fposmod(float(st.x) * span - _clock * 46.0, span) - 200.0
+		var x := fposmod(float(st.x) * span - 900.0 - _clock * 46.0, span) - 200.0
 		var dx := x - c.x
 		var limb := c.y - sqrt(maxf(0.0, rad * rad - dx * dx))
 		var w := 60.0 + float(st.ph) * 22.0
@@ -378,7 +430,8 @@ func _draw_ship() -> void:
 		draw_colored_polygon(PackedVector2Array([tail + Vector2(4, -9), tail + Vector2(4, 9), tail - Vector2(fl, 0)]), Color.html("#ffb45a"))
 		draw_colored_polygon(PackedVector2Array([tail + Vector2(4, -4), tail + Vector2(4, 4), tail - Vector2(fl * 0.55, 0)]), Color.html("#fff1c4"))
 	draw_set_transform(_ship_pos(), PI * 0.5, Vector2(k, k))
-	draw_texture_rect(tex, Rect2(-ts * 0.5, ts), false)
+	# Ở quỹ đạo chỉ còn tầng 2 (phần trên) cùng khoang: tầng 1 đã tách và rơi lại.
+	draw_texture_rect_region(tex, Rect2(-ts.x * 0.5, -ts.y * STAGE_SPLIT * 0.5, ts.x, ts.y * STAGE_SPLIT), Rect2(0.0, 0.0, ts.x, ts.y * STAGE_SPLIT))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 

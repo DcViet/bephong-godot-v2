@@ -85,6 +85,7 @@ func _ready() -> void:
 	view.arrived.connect(_on_arrived)
 	view.drop_reached.connect(func(id: int) -> void: Game.pickup(id))
 	view.launch_finished.connect(_on_launch_finished)
+	view.booster_done.connect(Game.booster_landed)
 	surface.finished.connect(_on_mission_finished)
 	orbit.arrived.connect(_on_orbit_arrived)
 	orbit.finished.connect(_on_orbit_finished)
@@ -682,11 +683,13 @@ func _on_launch_finished(d: Dictionary, ok: bool) -> void:
 		Game.finish_launch(d, false, view.pick_drop_cell())
 		_dirty = true
 		return
+	Game.booster_sent()
 	# NP-R24: lên tới quỹ đạo thì sang cảnh quỹ đạo, tàu vẫn hiện đang bay, bản đồ tuyến nằm ở góc.
 	_toast_panel.visible = false
 	view.visible = false
 	orbit.time_scale = view.time_scale
 	orbit.hired = bool(d.get("auto", false))
+	orbit.sync_clock(view.clock())
 	if Game.docks(String(d.dest)):
 		# Trạm trên quỹ đạo: không đáp, thả hàng ra không trung cho trạm bắt.
 		Game.begin_mission(d)
@@ -712,6 +715,7 @@ func _on_orbit_finished() -> void:
 	orbit.visible = false
 	view.visible = true
 	Game.finish_mission(view.pick_drop_cell())
+	view.play_booster_return()
 	_dirty = true
 
 
@@ -720,6 +724,7 @@ func _on_mission_finished() -> void:
 	surface.visible = false
 	view.visible = true
 	Game.finish_mission(view.pick_drop_cell())
+	view.play_booster_return()
 	_dirty = true
 
 

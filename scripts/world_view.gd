@@ -12,6 +12,7 @@ signal arrived(key: String)                             # xe vừa tới cửa t
 signal drop_reached(id: int)                            # xe vừa tới chỗ một khoang hàng
 signal launch_finished(desc: Dictionary, success: bool)
 signal gather_tick(id: int)                             # xe vừa gom xong một tải ở đống `id` (main.gd gọi Game.gather)
+signal booster_done                          # tầng 1 đã đáp về tháp xong
 signal blocked(msg: String)                             # người chơi chạm vào thứ chưa làm được (khu chưa mở, thùng đầy)
 
 const TW := 96.0
@@ -58,6 +59,10 @@ const ACTOR_DRAW := {"tree": "_draw_prop", "lamp": "_draw_prop", "barrier": "_dr
 	"shed": "_draw_shed", "cbuilding": "_draw_cbuilding", "building": "_draw_scenery", "sprite": "_draw_sprite_actor", "mast": "_draw_mast"}
 const BLOCKING := ["tree", "lamp", "barrier", "shed", "building", "sprite", "mast"]
 const MAST_H := 150.0              # chiều cao cột thu lôi (px thế giới)
+## NP-R36: thời gian nghiêng và trượt tên lửa về vị trí của tàu trong cảnh quỹ đạo, lúc lên tới quỹ đạo.
+const HANDOVER_SECS := 2.4
+const BOOSTER_SECS := 7.0                  # NP-R38: thời gian cảnh tầng 1 về tháp
+const STAGE_SPLIT := OrbitView.STAGE_SPLIT   # tầng 2 là phần trên ảnh tên lửa (NP-R37)
 const SAFETY_R := 2.35             # bán kính vành an toàn quanh bệ phóng (ô)
 
 var desc: Dictionary = {}
@@ -123,6 +128,7 @@ var _phase_i := 0                    # chỉ số pha bay hiện tại trong PHA
 var _phase_key := ""                 # khoá của pha đó
 var _phase_t := 0.0                  # giây đã ở trong pha hiện tại
 var _phases_seen: Array = []         # các pha đã đi qua trong lần phóng này
+var _booster_t := -1.0                # giây của cảnh tầng 1 về tháp (−1 = không chiếu)
 var _sep_t := -1.0                   # giây kể từ lúc tách tầng (−1 = chưa tách)
 var _fair_t := -1.0                  # giây kể từ lúc bỏ chụp mũi (−1 = chưa bỏ)
 var _result := 0                    # 0 đang bay, 1 tới nơi, −1 mất tín hiệu
@@ -283,6 +289,41 @@ func _nearest_free(g: Vector2) -> Vector2i:
 
 func rover_cell() -> Vector2i:
 	return Vector2i(floori(_rover.x), floori(_rover.y))
+
+
+## Đồng hồ vẽ của cảnh (cảnh quỹ đạo lấy đồng hồ này để nối tiếp).
+## NP-R38: sau khi về căn cứ, tầng 1 rơi tail-first từ trên cao, đốt hãm ở cuối, rồi đứng cạnh tháp trên bệ.
+func play_booster_return() -> void:
+	_booster_t = 0.0
+	var pc: Vector2 = (_rects[STATIONS.pad] as Rect2).get_center()
+	_cam = _iso(pc.x, pc.y)
+
+
+func _draw_booster() -> void:
+	var f := clampf(_booster_t / BOOSTER_SECS, 0.0, 1.0)
+	var tex := Art.ship(_ship_id())
+	var ts := tex.get_size()
+	var fo := Art.ship_foot(_ship_id())
+	var h2 := ts.y * STAGE_SPLIT
+	var k := Art.SCALE
+	var base := _rocket_base() + Vector2(170.0, 30.0)
+	var h := 900.0 * pow(1.0 - smoothstep(0.0, 0.8, f), 2.0)
+	_xf(base + Vector2(0.0, -h), 0.0, Vector2(k, k))
+	if h > 0.5 and f > 0.6:
+		draw_colored_polygon(PackedVector2Array([Vector2(-8, ts.y - fo.y), Vector2(8, ts.y - fo.y), Vector2(0, ts.y - fo.y + 40.0 * (1.0 - f))]), Color.html("#ffb45a"))
+	draw_texture_rect_region(tex, Rect2(-fo.x, -fo.y + h2, ts.x, ts.y - h2), Rect2(0.0, h2, ts.x, ts.y - h2))
+	# Đặc trưng tầng nặng kiểu Super Heavy: cánh lưới ở đầu tầng 1 và cụm nhiều động cơ ở đáy (vẽ bằng mã).
+	var top := -fo.y + h2
+	for x in [-ts.x * 0.35, ts.x * 0.35]:
+		draw_rect(Rect2(x - 5.0, top + 4.0, 10.0, 22.0), Color(0.3, 0.32, 0.36))
+	var bot := -fo.y + ts.y
+	for i in 9:
+		draw_circle(Vector2(lerpf(-ts.x * 0.3, ts.x * 0.3, float(i % 3) / 2.0), bot - 4.0 - float(i / 3) * 4.0), 3.0, Color(0.2, 0.2, 0.22))
+	_xf()
+
+
+func clock() -> float:
+	return _t
 
 
 func is_moving() -> bool:
@@ -495,6 +536,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _booster_t >= 0.0:
+		_booster_t += delta
+		if _booster_t >= BOOSTER_SECS:
+			_booster_t = -1.0
+			booster_done.emit()
 	for d in Game.s.drops:
 		var id := int(d.id)
 		if not _drop_age.has(id):
@@ -737,7 +783,7 @@ func _step(dt: float) -> void:
 	if _result != 0:
 		_stage = "end"
 		_end_t += dt
-		if _end_t > (1.5 if _result > 0 else 2.2):
+		if _end_t > (HANDOVER_SECS if _result > 0 else 2.2):
 			var d := desc
 			var ok := _result > 0
 			running = false
@@ -910,6 +956,8 @@ func _draw() -> void:
 		_draw_flight()
 		_screen_space()
 		_draw_launch_hud()
+	if _booster_t >= 0.0 and not running:
+		_draw_booster()
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -1436,17 +1484,61 @@ func _draw_rocket_at(pos: Vector2, sc: float, flame: float, ang: float) -> void:
 	_xf()
 
 
+## NP-R36: lúc tới quỹ đạo, tên lửa nghiêng dần về nằm ngang và trượt tới đúng chỗ tàu nằm trong cảnh quỹ đạo.
+## Khung hình chuyển liền mạch: cùng nền sao, Trái Đất, Mặt Trời (xem OrbitView.sun_at), chỉ tên lửa di chuyển.
+func _draw_handover(pos: Vector2) -> void:
+	var f := smoothstep(0.0, 1.0, _end_t / HANDOVER_SECS)
+	var id := _ship_id()
+	var tex := Art.ship(id)
+	var ts := tex.get_size()
+	var foot := Art.ship_foot(id)
+	var h2 := ts.y * STAGE_SPLIT
+	var k0 := Art.SCALE * 0.55 * _sc
+	# Tâm tầng 2 lúc này (ảnh xoay 0,35 rad quanh chân bệ), trượt tới tâm tàu trong cảnh quỹ đạo.
+	var c0 := _s(pos) + ((Vector2(ts.x, h2) * 0.5 - foot) * k0).rotated(0.35)
+	var c := c0.lerp(OrbitView.ship_screen(size), f)
+	var kk := lerpf(k0, OrbitView.ship_len(size) / ts.y, f)
+	_screen_space()
+	draw_set_transform(c, lerpf(0.35, PI * 0.5, f), Vector2(kk, kk))
+	draw_texture_rect_region(tex, Rect2(-ts.x * 0.5, -h2 * 0.5, ts.x, h2), Rect2(0.0, 0.0, ts.x, h2))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## NP-R37: sau khi tầng 1 tách, chỉ tầng 2 (phần trên ảnh) còn trên tàu và có lửa riêng ở đáy của nó. Trước lúc tách vẽ cả tên lửa.
+func _draw_rocket_parts(pos: Vector2, sc: float, flame: float, ang: float) -> void:
+	if _sep_t < 0.0:
+		_draw_rocket_at(pos, sc, flame, ang)
+		return
+	var id := _ship_id()
+	var tex := Art.ship(id)
+	var ts := tex.get_size()
+	var foot := Art.ship_foot(id)
+	var h2 := ts.y * STAGE_SPLIT
+	var k := Art.SCALE * sc
+	_xf(pos, ang, Vector2(k, k))
+	if flame > 0.0:
+		var fy := h2 - foot.y
+		var fw := ts.x * 0.12
+		var fl := ts.y * 0.25 * flame * (0.9 + 0.2 * randf())
+		draw_colored_polygon(PackedVector2Array([Vector2(-fw, fy - 6.0), Vector2(fw, fy - 6.0), Vector2(0.0, fy + fl)]), Color.html("#ffb45a"))
+	draw_texture_rect_region(tex, Rect2(-foot, Vector2(ts.x, h2)), Rect2(0.0, 0.0, ts.x, h2))
+	_xf()
+
+
 ## NP-R14, R15: tầng 1 đã tách rơi lại phía sau và hai nửa chụp mũi văng ra hai bên, mỗi thứ hiện vài giây sau sự kiện của nó.
 func _draw_stage_debris(pos: Vector2, sc: float, tilt: float) -> void:
 	if _sep_t >= 0.0 and _sep_t < 2.6:
 		var t := _sep_t
 		# Lùi về phía đuôi tàu (ngược hướng mũi) rồi rơi xuống, xoay chậm.
 		var back := Vector2(-sin(tilt), cos(tilt))
-		_xf(pos + back * (30.0 + 70.0 * t) * sc + Vector2(0.0, 55.0 * t * t), tilt + t * 0.9, Vector2(sc, sc))
+		_xf(pos + back * (30.0 + 70.0 * t) * sc + Vector2(0.0, 55.0 * t * t), tilt + t * 0.9, Vector2(sc, sc) * Art.SCALE)
 		var a := clampf(1.0 - t / 2.6, 0.0, 1.0)
-		draw_rect(Rect2(-9.0, -34.0, 18.0, 68.0), Color(0.86, 0.88, 0.9, a))
-		draw_rect(Rect2(-9.0, -34.0, 18.0, 9.0), Color(0.25, 0.28, 0.33, a))
-		draw_rect(Rect2(-9.0, 26.0, 18.0, 8.0), Color(0.25, 0.28, 0.33, a))
+		# Tầng 1: phần dưới của chính ảnh tên lửa, không còn tầng 2 đè lên.
+		var tx := Art.ship(_ship_id())
+		var tsz := tx.get_size()
+		var fo := Art.ship_foot(_ship_id())
+		var hh := tsz.y * STAGE_SPLIT
+		draw_texture_rect_region(tx, Rect2(-fo.x, -fo.y + hh, tsz.x, tsz.y - hh), Rect2(0.0, hh, tsz.x, tsz.y - hh), Color(1, 1, 1, a))
 	if _fair_t >= 0.0 and _fair_t < 1.8:
 		var t := _fair_t
 		var nose := pos + Vector2(sin(tilt), -cos(tilt)) * 150.0 * sc
@@ -1465,8 +1557,8 @@ func _draw_space() -> void:
 	# Mặt Trời: quầng sáng nhiều lớp và các tia, góc trái trên.
 	# Màn rộng: bên trái bảng tiến độ. Màn hẹp (bảng chiếm hết bề ngang): nhỏ hơn, nằm giữa bảng và bản đồ quỹ đạo.
 	var wide := size.x >= 700.0
-	var ss := 1.0 if wide else 0.55
-	var sun := Vector2(size.x * 0.14, 84.0) if wide else Vector2(40.0, 160.0)
+	var ss := OrbitView.sun_scale(size)
+	var sun := OrbitView.sun_at(size)
 	for i in 5:
 		draw_circle(sun, (26.0 + float(i) * 16.0) * ss, Color(1.0, 0.9, 0.6, 0.09 * k))
 	for i in 8:
@@ -1476,8 +1568,9 @@ func _draw_space() -> void:
 	# Mặt Trăng: ảnh của bộ hình; chuyến đi Mặt Trăng thì to hơn.
 	var moon_tex := Art.planet("moon")
 	var to_moon := not desc.is_empty() and String(desc.dest) == "moon"
-	var mr := 34.0 if to_moon else 20.0
-	var moon := Vector2(size.x * 0.8, 156.0 + mr)
+	var mm := OrbitView.moon_at(size, to_moon)
+	var mr: float = mm[1]
+	var moon: Vector2 = mm[0]
 	if moon_tex != null:
 		draw_texture_rect(moon_tex, Rect2(moon - Vector2(mr, mr), Vector2(mr, mr) * 2.0), false, Color(1, 1, 1, k))
 	else:
@@ -1495,7 +1588,7 @@ func _draw_space() -> void:
 	var span := size.x + 400.0
 	for i in 14:
 		var st: Dictionary = _stars[i]
-		var x := fposmod(float(st.x) * span - _prog * 900.0 - _t * 6.0, span) - 200.0
+		var x := fposmod(float(st.x) * span - _prog * 900.0 - _t * 46.0, span) - 200.0
 		var dx := x - c.x
 		var limb := c.y - sqrt(maxf(0.0, rad * rad - dx * dx))
 		var depth := 26.0 + float(st.y) * 150.0
@@ -1562,7 +1655,9 @@ func _draw_flight() -> void:
 	# Vòng bụi tỏa ra quanh bệ lúc động cơ nổ (một lần, tính từ hết đếm ngược).
 	Art.draw_ring_dust(self, "liftoff_dust", _le - COUNT, base + Vector2(0.0, 6.0), 280.0)
 	var pos := base + Vector2(60.0 * p * p, -rise)
-	if _result >= 0:
+	if _result > 0:
+		_draw_handover(pos)
+	elif _result == 0:
 		# Lực đẩy lệch khỏi vùng xanh thì tên lửa rung lắc.
 		var off := 0.0
 		if _stage == "fly":
@@ -1580,7 +1675,7 @@ func _draw_flight() -> void:
 		var sc := 1.0 - 0.45 * smoothstep(0.4, 1.0, p)
 		var tilt := 0.9 * smoothstep(0.08, 1.0, p)
 		_draw_stage_debris(pos, sc, tilt)
-		_draw_rocket_at(pos + shake, sc, flame, tilt + off * 0.08 * sin(_t * 40.0))
+		_draw_rocket_parts(pos + shake, sc, flame, tilt + off * 0.08 * sin(_t * 40.0))
 	else:
 		for q in _boom:
 			var px: float = pos.x + q.vx * _end_t * 90.0
@@ -1772,7 +1867,5 @@ func _draw_launch_hud() -> void:
 	if _stage == "count":
 		var n := ceili(3.0 - _le / 0.8)
 		_big(str(n) if n > 0 else "PHÓNG!", mid, big, Color.WHITE)
-	elif _result > 0:
-		_big("TỚI NƠI!", mid, int(big * 0.7), Color.html("#8ff0a0"))
 	elif _result < 0:
 		_big("MẤT TÍN HIỆU", mid, int(big * 0.6), Color.html("#ff8a75"))

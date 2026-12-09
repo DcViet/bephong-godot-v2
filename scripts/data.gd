@@ -132,6 +132,7 @@ const WIND_DRIFT: float = 0.6         # NP-R8: ở mép trên vùng phóng liề
 const WIND_HAZE_FROM: float = 35.0    # NP-R11: gió từ mức này thì cảnh có bụi mờ
 const AUTO_RATE: float = 0.15         # NP-R23: thuê lái tự động = tỉ lệ này × tiền công tối đa của một chuyến đầy trên tuyến
 const AUTO_MIN: int = 15              # NP-R23: giá thuê thấp nhất (xu)
+const BOOSTER_MAINT_DAYS: float = 1.0   # NP-R38: tầng 1 đáp về tháp xong cần bảo trì bấy nhiêu ngày trạm trước lần phóng tới
 const FLIGHT_STRETCH: float = 2.4     # NP mục 8: chuyến bay dài gấp bấy nhiêu số giây của TVT mục 8.1, để sáu pha bay kịp chơi
 
 ## Loại hàng (TVT mục 6.1). mult: hệ số tiền công. slots: khoảng số ô [nhỏ nhất, lớn nhất]. days: khoảng hạn giao (ngày).

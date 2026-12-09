@@ -162,6 +162,14 @@ Thêm ngày 2026-12-09 theo yêu cầu "mô phỏng sát hơn, theo tính toán,
 
 Giới hạn: bỏ qua sức cản khí quyển, độ dẹt Trái Đất, sức hút Mặt Trăng lúc tới gần, và lần đốt hãm ở hành tinh đích. Pha lên quỹ đạo chờ (mục 8) vẫn là biểu đồ ga theo từng pha, chưa phải tích phân chuyển động.
 
+## 13. Chuỗi liên tục từ phóng tới quỹ đạo
+
+Thêm ngày 2026-12-09 theo phản hồi: lúc tới nơi bị ngắt quãng (chữ "TỚI NƠI!" rồi đổi cảnh).
+
+- **NP-R36.** Khi tên lửa đạt quỹ đạo, không còn chữ "TỚI NƠI!" và không có lúc khung hình trống. Trong 2,4 giây (HANDOVER_SECS) tên lửa vẫn ở cảnh phóng: nghiêng dần về nằm ngang và trượt tới đúng chỗ tàu nằm trong cảnh quỹ đạo (OrbitView.ship_screen). Máy ảnh giữ bám tên lửa như lúc bay.
+- Cảnh quỹ đạo nối tiếp bằng cùng nền: cùng màu trời của điểm đến, cùng sao (cùng hạt giống), cùng Mặt Trời (OrbitView.sun_at), cùng Mặt Trăng (moon_at), cùng đường cong Trái Đất ở cùng vị trí, và cùng đồng hồ (OrbitView.sync_clock), nên mây và sao không nhảy lúc chuyển.
+- Chỗ chưa nối: bảng trên cùng và thước lực đẩy của cảnh phóng biến mất ngay khi bảng quỹ đạo hiện ra (chưa mờ dần). Trạm ISS chỉ trượt vào khi sang hai lần đốt Hohmann, nên lúc chờ đốt lần một trạm chưa xuất hiện trong cảnh (chỉ có trên bản đồ góc).
+
 ## 7. Chưa làm, để cân nhắc sau khi chơi thử
 
 - **Đội mặt đất tự làm việc** (thuê người nạp nhiên liệu, chất hàng khi người chơi bận việc khác): ý thứ ba đáng học, nhưng cần hệ thống nhân sự riêng.

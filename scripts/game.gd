@@ -174,7 +174,36 @@ func tick(delta: float) -> void:
 			_spend(fee)
 			toast.emit("Đơn \"%s\" quá hạn: mất %d xu tiền cọc." % [o.name, fee])
 			dirty = true
+	if booster_enabled and String(s.get("booster", "ready")) == "maint":
+		s.booster_days = float(s.get("booster_days", 0.0)) - delta / GameData.DAY_SECONDS
+		if float(s.booster_days) <= 0.0:
+			s.booster = "ready"
+			toast.emit("Tầng 1 đã bảo trì xong, sẵn sàng cho lần phóng tới.")
+			dirty = true
 	if dirty:
+		commit()
+
+
+## NP-R38: tầng 1 (booster) tự quay về tháp sau mỗi lần phóng thành công.
+## "ready" sẵn sàng; "away" đang về; "maint" đang bảo trì (booster_days ngày trạm còn lại). booster_enabled tắt thì luật này không áp.
+var booster_enabled := true
+
+
+func booster_state() -> String:
+	return String(s.get("booster", "ready")) if booster_enabled else "ready"
+
+
+func booster_sent() -> void:
+	if booster_enabled:
+		s.booster = "away"
+		commit()
+
+
+## Tầng 1 đã đáp về tháp: vào bảo trì.
+func booster_landed() -> void:
+	if booster_enabled:
+		s.booster = "maint"
+		s.booster_days = GameData.BOOSTER_MAINT_DAYS
 		commit()
 
 
@@ -510,6 +539,8 @@ func launch_block() -> String:
 	var p := planet()
 	if launching:
 		return "Đang phóng"
+	if booster_state() != "ready":
+		return "Tầng 1 đang về tháp" if booster_state() == "away" else "Tầng 1 đang bảo trì (còn %s)" % GameData.fmt_days(float(s.get("booster_days", 0.0)))
 	if not bool(p.ready):
 		return "Tuyến này chưa mở"
 	if not planet_unlocked(p):
